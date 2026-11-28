@@ -6,7 +6,9 @@ A static, zero-build field guide to modern C++ for experienced engineers. Fifty-
 nine tracks: the modern C++ core (RAII and views, move semantics and smart pointers, errors,
 templates and ranges, memory layout, concurrency) plus a 24-lesson object-oriented ladder (stages
 7–9: beginner foundations, intermediate design, advanced object model). Each lesson follows a
-four-part loop: mental model, hazard plus real diagnostic, idiomatic fix, constraint drill. Progress and learner notes live only in
+four-part loop: mental model, hazard plus real diagnostic, idiomatic fix, constraint drill. The
+example vault at `#examples` indexes 200 snippets: 108 derived hazard/fix examples plus 92
+hand-written variations. Progress and learner notes live only in
 `localStorage`.
 
 It is **not** a compiler, playground, course platform, or backend. Compiler Explorer and Wandbox
@@ -42,9 +44,10 @@ Deployment settings:
 - `style.css` — design tokens for both themes, editorial layout, code panels, diagnostic callouts,
   responsive rules, print styles. Tailwind CDN is a progressive enhancement; critical layout is
   here so the page survives a blocked CDN.
-- `script.js` — loads and normalises data, renders, searches/filters, persists progress, exports
-  JSON, copies snippets, highlights code, manages theme. `FALLBACK_CURRICULUM` at the top is a
-  generated copy of `curriculum.json`.
+- `script.js` — loads and normalises data, renders lessons and the example vault, searches/filters,
+  persists progress, exports JSON, copies snippets, highlights code, manages theme.
+  `FALLBACK_CURRICULUM` is a generated copy of `curriculum.json`; `EXTRA_EXAMPLES` holds the 92
+  vault variations. The vault derives 108 more examples from each lesson's broken and fixed code.
 - `curriculum.json` — canonical data: top-level `stages` plus 54 lessons.
 
 Behaviour order: theme is resolved inline in `<head>` → `init()` reads localStorage → fetch
@@ -64,6 +67,10 @@ link hash. User state is keyed `cpp-atlas.progress.v1`; theme under `cpp-atlas.t
 - **OOP stages 7–9 are appended, not renumbered.** Stages 1–6 remain the modern C++ core.
   The OOP ladder has eight lessons per level (`beginner`, `intermediate`, `advanced` in tags);
   keep that order when adding lessons.
+- **The vault must total 200.** 54 lessons × 2 snippets = 108, plus 92 entries in
+  `EXTRA_EXAMPLES`. `buildExampleVault()` logs a warning if the count drifts. Adding a lesson adds
+  two derived examples automatically; adjust the static breakdown in `index.html` if the total
+  changes intentionally.
 - **Lesson schema is fixed.** Required fields: `id`, `stage`, `stage_title`, `title`,
   `duration_minutes`, `mental_model`, `broken_code`, `compiler_error`, `why_it_fails`, `fixed_code`,
   `drill_prompt`. Optional: `standard`, `hint`, `tags`. IDs are URL hashes.
@@ -80,9 +87,10 @@ link hash. User state is keyed `cpp-atlas.progress.v1`; theme under `cpp-atlas.t
 - Godbolt/Wandbox cannot be prefilled through a plain URL; the fixed code is copied before opening,
   and the user pastes it.
 - Search and filters are in-memory and reset on reload; only mastery, notes and theme persist.
+  The example vault paginates 24 cards at a time; it has no per-example mastery or note storage.
 - GitHub Pages first build can lag behind the push by a minute.
 - No automated test suite is committed. Development verification used headless Chrome over CDP
-  (54 cards across 9 stages, fallback over `file://`, filters, notes/status reload, export, reset, deep links, 320–1440
+  (54 lesson cards across 9 stages, 200 vault examples, pagination/level/track/search, fallback over `file://`, filters, notes/status reload, export, reset, deep links, 320–1440
   px, both themes). Re-run those checks manually after structural changes.
 
 ## Continuity

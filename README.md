@@ -6,7 +6,9 @@ A static field guide to the C++ that decides whether a system is fast, correct a
 Fifty-four lessons across nine tracks cover value semantics, RAII, move semantics, error handling,
 concepts, memory layout, concurrency, and a 24-lesson object-oriented ladder from beginner to
 advanced. Every lesson follows the same four-part loop: mental model, hazard plus real diagnostic,
-idiomatic fix, and a constraint drill with a folded hint.
+idiomatic fix, and a constraint drill with a folded hint. A separate **200-example vault** indexes
+the 108 hazard/fix snippets from those lessons plus 92 short variations, filterable by level and
+track.
 
 No build step, no framework, no backend. Progress and learner notes stay in `localStorage`.
 
@@ -46,7 +48,7 @@ All asset paths are relative, so project pages served from a subpath work unchan
 | --- | --- |
 | `index.html` | Semantic page shell, hero, progress strip, filter toolbar, templates |
 | `style.css` | Theme tokens, editorial layout, code panels, diagnostics, responsive rules |
-| `script.js` | Data loading, fallback dataset, search/filter, rendering, persistence, export |
+| `script.js` | Data loading, fallback dataset, lesson UI, example vault, filters, persistence, export |
 | `curriculum.json` | Canonical lesson dataset (54 lessons, 9 stages) |
 
 `script.js` embeds a generated copy of the curriculum so `file://` and failed fetches still render
@@ -68,6 +70,18 @@ ranges, memory layout, concurrency.
 
 Each stage has eight full micro-loops, so the OOP expansion alone contains 48 broken/fixed code
 examples rather than isolated syntax samples.
+
+## Example vault
+
+`#examples` on the main page is an index of **200 code examples**:
+
+- **108** generated from the lessons: each lesson contributes its broken hazard and its fixed
+  version.
+- **92** hand-written variations in `EXTRA_EXAMPLES` inside `script.js`, covering short usage
+  patterns from scope guards and `std::exchange` to CRTP and PImpl.
+
+The vault filters by level (beginner / intermediate / advanced), track and free-text search across
+titles, notes and code. It paginates 24 cards at a time. Each card links back to the full micro-loop.
 
 ## Lesson schema
 
@@ -105,6 +119,8 @@ top-level `stages` array (`n`, `title`, `short`, `blurb`, `color`).
   `Not started → Compiles → Can explain`; the footer segmented control sets a state directly.
 - Exported JSON contains only marked or noted lessons plus a summary. It is a record, not a
   restorable backup format (there is no import by design).
+- The example vault is an index, not a separate progress tracker. It paginates 24 cards at a time
+  and filters independently of the lesson search.
 - `Compiler Explorer` and `Wandbox` buttons copy the fixed snippet before opening the site. Paste
   with <kbd>⌘V</kbd> / <kbd>Ctrl+V</kbd>; both links still open if clipboard access is denied.
 - `std::expected` is C++23. The card notes the C++20 status-enum alternative.
@@ -126,8 +142,8 @@ links the learner chooses to open.
 
 The build was checked in headless Chrome at 1440 px and 390 px, in dark and light themes:
 
-- 54 cards and 9 stage sections render from `curriculum.json`
-- full 54-lesson fallback renders over `file://`
+- 54 cards and 9 stage sections render from `curriculum.json`; the vault reports exactly 200 examples
+- full 54-lesson fallback and the 200-example vault render over `file://`
 - search, combined stage/mastery filters, empty state and clear-filters
 - mastery and note persistence across reloads
 - JSON export contents, reset confirmation, theme persistence

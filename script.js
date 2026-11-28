@@ -31,10 +31,26 @@ const STAGE_FALLBACKS = [
   { n: 4, title: "Templates, Concepts & Ranges", short: "Templates & Ranges", blurb: "", color: "#fbbf24" },
   { n: 5, title: "Memory Layout & Cache Locality", short: "Layout & Cache", blurb: "", color: "#fb923c" },
   { n: 6, title: "Concurrency & Atomics", short: "Concurrency", blurb: "", color: "#f87171" },
-  { n: 7, title: "Object-Oriented C++: Foundations", short: "OOP Basics", blurb: "", color: "#f472b6" },
-  { n: 8, title: "Object-Oriented C++: Design", short: "OOP Design", blurb: "", color: "#a3e635" },
+  { n: 7, title: "Object-Oriented C++: Foundations", short: "OOP Beginner", blurb: "", color: "#f472b6" },
+  { n: 8, title: "Object-Oriented C++: Design", short: "OOP Intermediate", blurb: "", color: "#a3e635" },
   { n: 9, title: "Object-Oriented C++: Advanced", short: "OOP Advanced", blurb: "", color: "#22d3ee" },
 ];
+
+const EXTRA_EXAMPLES = [{"id":"ex-raii-lock","lessonId":"raii-deterministic-lifetime","title":"Lock a mutex with scope","code":"void update(State& s) {\n    std::lock_guard lock(s.mutex);\n    s.value += 1;\n}   // unlock on every exit","note":"The guard releases the mutex on returns and exceptions; no manual unlock path exists.","standard":"C++17"},{"id":"ex-string-view-trim","lessonId":"string-view-borrowed-lifetime","title":"Trim without copying","code":"std::string_view trim(std::string_view s) {\n    while (!s.empty() && std::isspace(\n        static_cast<unsigned char>(s.front()))) s.remove_prefix(1);\n    while (!s.empty() && std::isspace(\n        static_cast<unsigned char>(s.back()))) s.remove_suffix(1);\n    return s;\n}","note":"The result is another view into the caller's buffer, not a new string.","standard":"C++17"},{"id":"ex-span-sum","lessonId":"span-size-not-ownership","title":"Sum any contiguous buffer","code":"double sum(std::span<const double> xs) {\n    double total = 0;\n    for (double x : xs) total += x;\n    return total;\n}\nstd::array<double, 3> a{1, 2, 3};\ndouble s = sum(a);","note":"One signature accepts arrays, vectors and C arrays; the span does not own the data.","standard":"C++17"},{"id":"ex-rule-zero-buffer","lessonId":"rule-of-zero-then-five","title":"Let a member own the resource","code":"class Buffer {\npublic:\n    explicit Buffer(std::size_t n) : data_(n) {}\nprivate:\n    std::vector<char> data_;\n};\nstatic_assert(std::is_copy_constructible_v<Buffer>);","note":"Rule of Zero: the vector supplies correct copy, move and destruction.","standard":"C++17"},{"id":"ex-reference-wrapper","lessonId":"value-semantics-slicing","title":"Borrow polymorphic objects without owning","code":"std::vector<std::reference_wrapper<Shape>> view;\nfor (auto& shape : shapes)\n    view.push_back(shape);\nfor (const Shape& s : view)\n    render(s);","note":"reference_wrapper keeps polymorphism without copying or transferring ownership.","standard":"C++17"},{"id":"ex-return-local","lessonId":"move-is-a-cast","title":"Return a local by value","code":"std::vector<int> make_ids() {\n    std::vector<int> ids{3, 1, 4, 1, 5};\n    return ids;        // NRVO or implicit move\n}","note":"Do not write std::move(ids) in the return; it can inhibit elision and is never needed.","standard":"C++17"},{"id":"ex-emplace-forward","lessonId":"forwarding-reference-forward","title":"Forward constructor arguments","code":"template <class... Args>\nvoid add(Args&&... args) {\n    items_.emplace_back(std::forward<Args>(args)...);\n}","note":"Each argument keeps its value category, so strings are moved and ints are copied cheaply.","standard":"C++17"},{"id":"ex-unique-file","lessonId":"unique-ptr-single-owner","title":"A custom deleter for C APIs","code":"using FilePtr = std::unique_ptr<FILE, int (*)(FILE*)>;\n\nFilePtr open_file(const char* path) {\n    return FilePtr{std::fopen(path, \"r\"), &std::fclose};\n}","note":"unique_ptr is not only for new/delete; it owns any handle with a cleanup function.","standard":"C++17"},{"id":"ex-weak-cache","lessonId":"shared-ptr-cycles","title":"Observe a shared object without owning it","code":"std::weak_ptr<Texture> cache;\n\nstd::shared_ptr<Texture> get() {\n    if (auto tex = cache.lock()) return tex;\n    auto tex = load_texture();\n    cache = tex;\n    return tex;\n}","note":"The cache does not keep the texture alive; lock() fails cleanly after the last owner leaves.","standard":"C++17"},{"id":"ex-moved-from-reassign","lessonId":"moved-from-is-unspecified","title":"Reassign before reuse","code":"std::vector<int> a = load();\nstd::vector<int> b = std::move(a);\na = {1, 2, 3};        // valid: assign or destroy\nuse(a);","note":"A moved-from vector is valid but unspecified; assignment restores a known state.","standard":"C++17"},{"id":"ex-optional-value-or","lessonId":"optional-models-absence","title":"Default an absent value","code":"int port = find_port(cfg).value_or(8080);","note":"value_or is correct only when a default is genuinely meaningful, not when absence is an error.","standard":"C++17"},{"id":"ex-expected-unexpected","lessonId":"expected-errors-as-values","title":"Return a typed failure","code":"std::expected<Config, LoadError> load(std::string_view path) {\n    if (path.empty()) return std::unexpected(LoadError::missing);\n    return parse(path);\n}","note":"The error is part of the return type, so the caller cannot accidentally ignore a failure channel.","standard":"C++23"},{"id":"ex-conditional-noexcept","lessonId":"noexcept-enables-moves","title":"Propagate noexcept precisely","code":"void swap(Buffer& a, Buffer& b)\n    noexcept(std::is_nothrow_swappable_v<Buffer>) {\n    using std::swap;\n    swap(a, b);\n}","note":"conditional noexcept is truthful: the operation is marked nothrow only when its pieces are.","standard":"C++17"},{"id":"ex-explicit-close","lessonId":"destructors-are-noexcept","title":"Report close failures explicitly","code":"Status File::close() {\n    if (std::fclose(file_) != 0) return Status::close_failed;\n    file_ = nullptr;\n    return Status::ok;\n}   // ~File() only does a best-effort close","note":"Fallible cleanup belongs in close(); the destructor must never let an exception escape.","standard":"C++17"},{"id":"ex-nodiscard-status","lessonId":"nodiscard-ignored-errors","title":"Make a result impossible to ignore","code":"struct [[nodiscard]] Status {\n    bool ok;\n};\n\nStatus publish(const Message&);\n// publish(msg);  // warning: ignoring return value","note":"The attribute documents the contract and the compiler enforces it at every call site.","standard":"C++17"},{"id":"ex-auto-try-emplace","lessonId":"auto-deduces-like-template","title":"Structured bindings from insert","code":"if (auto [it, inserted] = users.try_emplace(id, name); inserted) {\n    log(\"created\", it->first);\n}","note":"auto binds the pair by value; iterator and bool are cheap, but do not assume a reference.","standard":"C++17"},{"id":"ex-concept-integral","lessonId":"concepts-move-errors","title":"Constrain a numeric helper","code":"template <std::integral T>\nconstexpr T twice(T value) {\n    return value + value;\n}\nstatic_assert(twice(21) == 42);","note":"The concept rejects doubles and pointers at the call site with a readable diagnostic.","standard":"C++20"},{"id":"ex-ranges-materialize","lessonId":"ranges-views-are-lazy","title":"Materialise a lazy pipeline","code":"std::vector<int> out;\nfor (int n : xs | std::views::take(5))\n    out.push_back(n);","note":"The view borrows xs; copying the selected values makes the result independent of its source.","standard":"C++17"},{"id":"ex-sort-projection","lessonId":"strict-weak-ordering","title":"Sort by a member","code":"std::ranges::sort(people, {}, &Person::age);","note":"The projection replaces a hand-written comparator and cannot accidentally use <=.","standard":"C++20"},{"id":"ex-extern-template","lessonId":"template-instantiation-cost","title":"Instantiate once, link everywhere","code":"// header\nextern template class std::vector<Record>;\n\n// one .cpp\ntemplate class std::vector<Record>;","note":"extern template suppresses duplicate implicit instantiations across translation units.","standard":"C++17"},{"id":"ex-offsetof-table","lessonId":"sizeof-includes-padding","title":"Inspect field offsets","code":"struct Header { std::uint64_t ts; std::uint32_t len; std::uint8_t kind; };\nstatic_assert(offsetof(Header, ts) == 0);\nstatic_assert(offsetof(Header, len) == 8);\nstatic_assert(offsetof(Header, kind) == 12);\nstatic_assert(sizeof(Header) == 16);","note":"offsetof makes padding and layout assumptions testable instead of folklore.","standard":"C++17"},{"id":"ex-alignas-buffer","lessonId":"alignment-is-a-precondition","title":"Reserve aligned storage","code":"alignas(64) std::array<std::byte, 4096> buffer{};\nauto* header = new (buffer.data()) Header{};","note":"Placement new in storage aligned for the type; casting an arbitrary byte address is not enough.","standard":"C++17"},{"id":"ex-padded-counter","lessonId":"false-sharing-cache-lines","title":"Separate hot counters","code":"struct alignas(64) Counter {\n    std::atomic<long> value{0};\n};\nCounter a, b;      // one cache line each","note":"Padding prevents two cores from fighting over the same coherence line.","standard":"C++17"},{"id":"ex-reserve-accumulate","lessonId":"contiguous-beats-pointer-chasing","title":"Reserve once, scan once","code":"std::vector<int> values;\nvalues.reserve(n);\nfor (int x : input) values.push_back(x);\nlong long total = std::accumulate(values.begin(), values.end(), 0LL);","note":"Reserve removes reallocations; the final scan is linear and prefetch-friendly.","standard":"C++17"},{"id":"ex-soa","lessonId":"hot-cold-field-split","title":"Split hot arrays","code":"struct Particles {\n    std::vector<float> x, y, z;\n    std::vector<float> vx, vy, vz;\n};\nfor (std::size_t i = 0; i < p.x.size(); ++i)\n    p.x[i] += p.vx[i] * dt;","note":"The integrate loop touches only motion data, so colour and labels never enter cache.","standard":"C++17"},{"id":"ex-jthread-stop","lessonId":"jthread-joins-deterministically","title":"Cooperative cancellation","code":"std::jthread worker([](std::stop_token st) {\n    while (!st.stop_requested()) {\n        do_chunk();\n    }\n});","note":"jthread requests stop and joins in its destructor; the loop observes the request between chunks.","standard":"C++20"},{"id":"ex-scoped-lock-pair","lessonId":"lock-order-deadlock","title":"Lock two mutexes at once","code":"void transfer(Account& a, Account& b) {\n    std::scoped_lock lock(a.m, b.m);\n    a.balance -= 1;\n    b.balance += 1;\n}","note":"scoped_lock acquires both mutexes with a deadlock-avoiding algorithm.","standard":"C++17"},{"id":"ex-release-acquire","lessonId":"atomic-memory-ordering","title":"Publish a payload","code":"payload = 42;\nready.store(true, std::memory_order_release);\n\nwhile (!ready.load(std::memory_order_acquire)) {}\nuse(payload);","note":"The release/acquire pair creates the happens-before edge that makes payload visible.","standard":"C++17"},{"id":"ex-per-thread-results","lessonId":"concurrent-push-back","title":"One vector per worker","code":"std::vector<std::vector<int>> out(workers);\nfor (int w = 0; w < workers; ++w)\n    std::thread([&, w] { fill(out[w]); }).detach();\n// join, then merge in worker order","note":"Disjoint writers avoid contention; merge after every thread has joined.","standard":"C++17"},{"id":"ex-condvar-predicate","lessonId":"condition-variable-predicate","title":"Wait on state, not a signal","code":"std::unique_lock lock(m);\ncv.wait(lock, [&] { return ready || closed; });\nif (closed) return;\nconsume();","note":"The predicate absorbs spurious wakeups and a notification that arrived before the wait.","standard":"C++17"},{"id":"ex-oop-optional-factory","lessonId":"oop-class-invariant","title":"A factory that cannot return invalid state","code":"class Email {\npublic:\n    static std::optional<Email> parse(std::string_view text);\n    std::string_view value() const { return value_; }\nprivate:\n    explicit Email(std::string value) : value_(std::move(value)) {}\n    std::string value_;\n};","note":"Validation happens before construction; the private constructor prevents bypassing it.","standard":"C++17"},{"id":"ex-oop-state-enum","lessonId":"oop-class-invariant","title":"Model state transitions explicitly","code":"enum class State { idle, running, stopped };\n\nclass Job {\npublic:\n    bool start() {\n        if (state_ != State::idle) return false;\n        state_ = State::running;\n        return true;\n    }\nprivate:\n    State state_ = State::idle;\n};","note":"An enum plus guarded transitions is an invariant; a public bool would not be.","standard":"C++17"},{"id":"ex-oop-delegating-ctor","lessonId":"oop-constructor-initialization","title":"Delegate shared construction","code":"class Point {\npublic:\n    Point() : Point(0, 0) {}\n    Point(int x, int y) : x_(x), y_(y) {}\nprivate:\n    int x_, y_;\n};","note":"The delegating constructor reuses one initialization path instead of duplicating assignments.","standard":"C++17"},{"id":"ex-oop-reference-member","lessonId":"oop-constructor-initialization","title":"Bind a borrowed member","code":"class Label {\npublic:\n    explicit Label(const std::string& text) : text_(text) {}\nprivate:\n    const std::string& text_;   // caller must outlive Label\n};","note":"Reference members must be initialized in the list and documented as borrowed.","standard":"C++17"},{"id":"ex-oop-virtual-final","lessonId":"oop-virtual-dispatch","title":"Close a virtual override","code":"struct Button final : Widget {\n    std::string name() const override { return \"button\"; }\n};","note":"final lets the compiler devirtualise and turns accidental further derivation into an error.","standard":"C++17"},{"id":"ex-oop-interface-dtor","lessonId":"oop-abstract-interface","title":"Give an interface a virtual destructor","code":"struct Sink {\n    virtual ~Sink() = default;\n    virtual void write(std::string_view) = 0;\n};","note":"Deleting a derived sink through Sink* is safe only with a virtual destructor.","standard":"C++17"},{"id":"ex-oop-mutable-cache","lessonId":"oop-const-correctness","title":"Cache inside a const method","code":"class Report {\npublic:\n    int size() const {\n        if (!cache_) cache_ = compute_size();\n        return *cache_;\n    }\nprivate:\n    mutable std::optional<int> cache_;\n};","note":"mutable is for hidden caches, not for observable state; document the exception.","standard":"C++17"},{"id":"ex-oop-const-overload","lessonId":"oop-const-correctness","title":"Const and mutable access","code":"T& at(std::size_t i) { return data_.at(i); }\nconst T& at(std::size_t i) const { return data_.at(i); }","note":"The const overload is selected for const objects and prevents handing out mutable references.","standard":"C++17"},{"id":"ex-oop-fake-clock","lessonId":"oop-abstract-interface","title":"Substitute time in tests","code":"struct FakeClock : Clock {\n    Time now() const override { return fixed_; }\n    Time fixed_{};\n};","note":"A pure interface lets a test replace wall-clock time without sleeping or flaking.","standard":"C++17"},{"id":"ex-oop-unique-interface","lessonId":"oop-abstract-interface","title":"Own an implementation by interface","code":"std::unique_ptr<Notifier> make_notifier(Channel c) {\n    if (c == Channel::email) return std::make_unique<EmailNotifier>();\n    return std::make_unique<SmsNotifier>();\n}","note":"Callers see Notifier; ownership is explicit and deletion goes through the virtual destructor.","standard":"C++17"},{"id":"ex-oop-protected-hook","lessonId":"oop-protected-encapsulation","title":"Expose a hook, not data","code":"class Parser {\npublic:\n    void parse(std::string_view text) {\n        if (text.empty()) return;\n        parse_impl(text);\n    }\nprotected:\n    virtual void parse_impl(std::string_view) = 0;\n};","note":"Derived classes customise the step, not the invariant or the public entry point.","standard":"C++17"},{"id":"ex-oop-no-protected-data","lessonId":"oop-protected-encapsulation","title":"Keep base state private","code":"class Base {\nprotected:\n    void mark_dirty() { dirty_ = true; }\nprivate:\n    bool dirty_ = false;\n};","note":"Protected behaviour lets subclasses participate without letting them write arbitrary state.","standard":"C++17"},{"id":"ex-oop-optional-color","lessonId":"oop-explicit-factories","title":"Parse into an optional value","code":"class Color {\npublic:\n    static std::optional<Color> from_hex(std::string_view hex);\nprivate:\n    explicit Color(std::uint32_t rgba) : rgba_(rgba) {}\n    std::uint32_t rgba_;\n};","note":"Named factories encode the input format and return absence instead of a magic colour.","standard":"C++17"},{"id":"ex-oop-explicit-meter","lessonId":"oop-explicit-factories","title":"Stop accidental unit conversion","code":"struct Meters {\n    explicit Meters(double value) : value(value) {}\n    double value;\n};\nvoid resize(Meters m);\n// resize(3.0);          // does not compile","note":"explicit prevents a bare double from silently becoming a distance.","standard":"C++17"},{"id":"ex-oop-member-engine","lessonId":"oop-composition-over-inheritance","title":"A car has an engine","code":"class Car {\npublic:\n    void start() { engine_.start(); }\nprivate:\n    Engine engine_;\n};","note":"Composition models has-a and exposes only the operations a Car actually offers.","standard":"C++17"},{"id":"ex-oop-inherited-ctor","lessonId":"oop-base-construction","title":"Inherit constructors safely","code":"struct Cat : Animal {\n    using Animal::Animal;\n};\nCat c{\"momo\"};","note":"The base is constructed by the inherited constructor before Cat's members.","standard":"C++17"},{"id":"ex-oop-protected-dtor","lessonId":"oop-virtual-destructor","title":"Forbid deletion through the base","code":"class Base {\npublic:\n    virtual void run() = 0;\nprotected:\n    ~Base() = default;      // non-virtual, not public\n};","note":"A protected non-virtual destructor prevents delete Base* while still allowing derived destruction.","standard":"C++17"},{"id":"ex-oop-shared-deleter","lessonId":"oop-virtual-destructor","title":"Custom deletion for shared ownership","code":"std::shared_ptr<Resource> r(\n    create_resource(),\n    [](Resource* p) { destroy_resource(p); });","note":"The deleter travels with the control block, so the correct cleanup runs regardless of static type.","standard":"C++17"},{"id":"ex-oop-stack-adapter","lessonId":"oop-composition-over-inheritance","title":"Adapt a container","code":"class Stack {\npublic:\n    void push(int v) { data_.push_back(v); }\n    int pop() { int v = data_.back(); data_.pop_back(); return v; }\nprivate:\n    std::vector<int> data_;\n};","note":"The adaptor owns the container and exposes only LIFO operations.","standard":"C++17"},{"id":"ex-oop-strategy-member","lessonId":"oop-composition-over-inheritance","title":"Replace a behaviour by composition","code":"class Checkout {\npublic:\n    explicit Checkout(TaxStrategy& tax) : tax_(tax) {}\n    Money total(const Cart& c) { return tax_.apply(c.subtotal()); }\nprivate:\n    TaxStrategy& tax_;\n};","note":"Checkout has-a tax policy, so the policy can change without changing Checkout's type.","standard":"C++17"},{"id":"ex-oop-fake-clock-di","lessonId":"oop-dependency-inversion","title":"Inject a fake clock","code":"class TokenService {\npublic:\n    explicit TokenService(Clock& clock) : clock_(clock) {}\n    Token issue() { return {clock_.now() + 3600s}; }\nprivate:\n    Clock& clock_;\n};","note":"The service depends on an abstraction it owns, so tests control time without sleeping.","standard":"C++17"},{"id":"ex-oop-owned-port","lessonId":"oop-dependency-inversion","title":"Own a port when lifetime demands it","code":"class Server {\npublic:\n    explicit Server(std::unique_ptr<Transport> transport)\n        : transport_(std::move(transport)) {}\nprivate:\n    std::unique_ptr<Transport> transport_;\n};","note":"unique_ptr expresses exclusive ownership; a reference would leave lifetime to the caller.","standard":"C++17"},{"id":"ex-oop-spaceship","lessonId":"oop-operator-overloading","title":"One operator, all comparisons","code":"struct Version {\n    int major, minor, patch;\n    auto operator<=>(const Version&) const = default;\n};","note":"Defaulted <=> supplies <, <=, > and >=; defaulted == supplies equality.","standard":"C++20"},{"id":"ex-oop-stream-output","lessonId":"oop-operator-overloading","title":"Print a value with a hidden friend","code":"friend std::ostream& operator<<(std::ostream& os, const Money& m) {\n    return os << m.cents() << \"c\";\n}","note":"A hidden friend finds the private representation and keeps the operator symmetric.","standard":"C++17"},{"id":"ex-oop-immutable-shapes","lessonId":"oop-liskov-substitution","title":"Make substitutable values immutable","code":"struct Shape { virtual ~Shape() = default; virtual int area() const = 0; };\nstruct Rect : Shape { int w, h; int area() const override { return w * h; } };\nstruct Square : Shape { int side; int area() const override { return side * side; } };","note":"Removing setters removes the postcondition conflict that broke Rectangle substitutability.","standard":"C++17"},{"id":"ex-oop-generic-area","lessonId":"oop-liskov-substitution","title":"Write against the contract","code":"int total_area(std::span<const Shape* const> shapes) {\n    int total = 0;\n    for (const Shape* s : shapes) total += s->area();\n    return total;\n}","note":"The algorithm relies only on the base contract, so every correct Shape works.","standard":"C++17"},{"id":"ex-oop-role-interfaces","lessonId":"oop-interface-segregation","title":"Small roles compose","code":"struct Reader { virtual ~Reader() = default; virtual Data read() = 0; };\nstruct Writer { virtual ~Writer() = default; virtual void write(const Data&) = 0; };\nclass File : public Reader, public Writer { /* ... */ };","note":"A read-only client takes Reader& and cannot accidentally call write().","standard":"C++17"},{"id":"ex-oop-multi-role","lessonId":"oop-interface-segregation","title":"Implement only what you support","code":"class Printer : public Printable {\npublic:\n    void print() override;\n};","note":"No scan() or fax() stub is required, so unsupported operations disappear from the type.","standard":"C++17"},{"id":"ex-oop-variant-strategy","lessonId":"oop-strategy-open-closed","title":"Closed set, exhaustive visit","code":"using Carrier = std::variant<Ups, Fedex>;\nint cost(const Carrier& c, int grams) {\n    return std::visit([&](const auto& x) { return x.cost(grams); }, c);\n}","note":"variant + visit gives compile-time exhaustiveness when the set of strategies is closed.","standard":"C++17"},{"id":"ex-oop-function-strategy","lessonId":"oop-strategy-open-closed","title":"A strategy as a callable","code":"using Pricer = std::function<int(int grams)>;\nint checkout(const Pricer& price, int grams) {\n    return price(grams);\n}","note":"std::function is a lightweight strategy seam; use an interface when the behaviour needs state and identity.","standard":"C++17"},{"id":"ex-oop-hash-combine","lessonId":"oop-value-objects-hash","title":"Combine field hashes","code":"std::size_t h = std::hash<std::string>{}(key.user);\nh ^= std::hash<std::string>{}(key.tenant) + 0x9e3779b9 + (h << 6) + (h >> 2);","note":"Hash every identity field; equal keys must produce the same hash.","standard":"C++17"},{"id":"ex-oop-unordered-set","lessonId":"oop-value-objects-hash","title":"Use a value object in a set","code":"std::unordered_set<SessionKey, SessionKeyHash> sessions;\nsessions.insert(SessionKey{\"ada\", \"acme\"});","note":"The container accepts a custom hasher, keeping the hash contract next to the key type.","standard":"C++17"},{"id":"ex-oop-crtp-counter","lessonId":"oop-crtp-static-polymorphism","title":"A CRTP instance counter","code":"template <class Derived>\nstruct Counted {\n    Counted() { ++count; }\n    ~Counted() { --count; }\n    static inline int count = 0;\n};\nstruct Widget : Counted<Widget> {};","note":"Each instantiation gets its own static count; no virtual functions or RTTI are involved.","standard":"C++17"},{"id":"ex-oop-crtp-comparable","lessonId":"oop-crtp-static-polymorphism","title":"Derive comparisons","code":"template <class D>\nstruct Comparable {\n    friend bool operator!=(const D& a, const D& b) { return !(a == b); }\n    friend bool operator>(const D& a, const D& b) { return b < a; }\n};","note":"The mixin supplies boilerplate while the derived type keeps its own comparison semantics.","standard":"C++17"},{"id":"ex-oop-std-function","lessonId":"oop-type-erasure-ownership","title":"Erase a callable with std::function","code":"std::function<void()> on_click = [count = 0]() mutable {\n    ++count;\n};\non_click();","note":"std::function owns the closure; copying the function copies the captured state.","standard":"C++17"},{"id":"ex-oop-copyable-erasure","lessonId":"oop-type-erasure-ownership","title":"Clone the erased model","code":"struct Concept {\n    virtual ~Concept() = default;\n    virtual std::unique_ptr<Concept> clone() const = 0;\n    virtual void draw() const = 0;\n};","note":"A copyable wrapper clones its model; without clone, copying would share or slice the implementation.","standard":"C++17"},{"id":"ex-oop-virtual-interfaces","lessonId":"oop-multiple-inheritance","title":"Share only interface bases","code":"struct Reader : virtual Source {};\nstruct Writer : virtual Sink {};\nstruct Duplex : Reader, Writer {};","note":"Virtual inheritance merges the shared interface once, avoiding duplicate base subobjects.","standard":"C++17"},{"id":"ex-oop-cross-cast","lessonId":"oop-multiple-inheritance","title":"Cross-cast between siblings","code":"void use(Sink*);\nReader* r = get_reader();\nif (auto* s = dynamic_cast<Sink*>(r)) use(s);","note":"dynamic_cast can cross from one base to a sibling base only when the complete object supports it.","standard":"C++17"},{"id":"ex-oop-nvi-template-method","lessonId":"oop-non-virtual-interface","title":"Template Method in the base","code":"class Task {\npublic:\n    void run() {\n        setup();\n        execute();\n        cleanup();\n    }\nprivate:\n    virtual void execute() = 0;\n    void setup() {}\n    void cleanup() {}\n};","note":"The fixed algorithm lives in run(); derived classes supply only execute().","standard":"C++17"},{"id":"ex-oop-final-hook","lessonId":"oop-non-virtual-interface","title":"Close the hook","code":"class Json final : public Parser {\nprivate:\n    void parse_impl(std::string_view text) override;\n};","note":"final prevents further overriding of the step while the non-virtual entry point stays fixed.","standard":"C++17"},{"id":"ex-oop-clone-container","lessonId":"oop-polymorphic-clone","title":"Clone a polymorphic container","code":"std::vector<std::unique_ptr<Shape>> copy;\ncopy.reserve(shapes.size());\nfor (const auto& s : shapes)\n    copy.push_back(s->clone());","note":"Every element is copied through its dynamic type; no slicing occurs.","standard":"C++17"},{"id":"ex-oop-clone-value","lessonId":"oop-polymorphic-clone","title":"Clone behind a value API","code":"class ShapeRef {\npublic:\n    ShapeRef(const ShapeRef& other) : p_(other.p_->clone()) {}\n    ShapeRef& operator=(const ShapeRef& other) {\n        if (this != &other) p_ = other.p_->clone();\n        return *this;\n    }\nprivate:\n    std::unique_ptr<Shape> p_;\n};","note":"The wrapper's copy operations delegate to clone(), preserving the dynamic type.","standard":"C++17"},{"id":"ex-oop-final-devirt","lessonId":"oop-vtable-object-model","title":"Let final enable devirtualisation","code":"struct Circle final : Shape {\n    double area() const override;\n};\nvoid use(const Circle& c) { c.area(); }","note":"A final class gives the compiler a closed set to devirtualise; through Shape& it still needs the vtable.","standard":"C++17"},{"id":"ex-oop-sizeof-vptr","lessonId":"oop-vtable-object-model","title":"Measure the vptr overhead","code":"struct Plain { int value; };\nstruct Virtual { virtual ~Virtual() = default; int value; };\nstatic_assert(sizeof(Virtual) > sizeof(Plain));","note":"The polymorphic object carries hidden state; do not use sizeof as a wire-format calculation.","standard":"C++17"},{"id":"ex-oop-variant-visit","lessonId":"oop-visitor-double-dispatch","title":"Visitor without a hierarchy","code":"using Shape = std::variant<Circle, Square>;\ndouble area(const Shape& s) {\n    return std::visit([](const auto& x) { return x.area(); }, s);\n}","note":"For a closed set, variant + visit gives double dispatch and exhaustiveness without RTTI.","standard":"C++17"},{"id":"ex-oop-overloaded-visitor","lessonId":"oop-visitor-double-dispatch","title":"Overloaded lambdas as visitors","code":"template <class... Fs> struct Overloaded : Fs... {\n    using Fs::operator()...;\n};\ntemplate <class... Fs> Overloaded(Fs...) -> Overloaded<Fs...>;\nauto visitor = Overloaded{\n    [](const Circle& c) { return c.area(); },\n    [](const Square& s) { return s.area(); }\n};","note":"A visitor needs only a set of overloads; std::visit performs the second dispatch.","standard":"C++17"},{"id":"ex-oop-pimpl-skeleton","lessonId":"oop-pimpl-abi","title":"Declare the PImpl boundary","code":"class Widget {\npublic:\n    Widget();\n    ~Widget();\n    Widget(Widget&&) noexcept;\n    Widget& operator=(Widget&&) noexcept;\nprivate:\n    struct Impl;\n    std::unique_ptr<Impl> impl_;\n};","note":"The header names only an incomplete Impl; implementation changes stay in the .cpp.","standard":"C++17"},{"id":"ex-oop-pimpl-move","lessonId":"oop-pimpl-abi","title":"Define moves out of line","code":"Widget::Widget(Widget&&) noexcept = default;\nWidget& Widget::operator=(Widget&&) noexcept = default;\nWidget::~Widget() = default;","note":"These definitions live where Impl is complete; the header remains stable and cheap to include.","standard":"C++17"},{"id":"ex-raii-scope-exit","lessonId":"raii-deterministic-lifetime","title":"Run a cleanup on scope exit","code":"template <class F>\nstruct ScopeExit {\n    F f;\n    ~ScopeExit() { f(); }\n};\nScopeExit guard{[&] { rollback(); }};","note":"A scope guard turns any cleanup into an RAII object; its destructor must not throw.","standard":"C++17"},{"id":"ex-string-view-starts-with","lessonId":"string-view-borrowed-lifetime","title":"Prefix test without allocation","code":"bool is_http(std::string_view url) {\n    return url.starts_with(\"http://\") || url.starts_with(\"https://\");\n}","note":"starts_with compares in place; no temporary std::string is created.","standard":"C++20"},{"id":"ex-span-subspan","lessonId":"span-size-not-ownership","title":"Borrow a slice","code":"void parse_header(std::span<const std::byte> packet) {\n    auto header = packet.first(16);\n    auto body = packet.subspan(16);\n    use(header, body);\n}","note":"first and subspan return smaller views into the same buffer; they do not copy.","standard":"C++17"},{"id":"ex-rule-five-move-only","lessonId":"rule-of-zero-then-five","title":"Make a type move-only","code":"class Handle {\npublic:\n    Handle(Handle&&) noexcept = default;\n    Handle& operator=(Handle&&) noexcept = default;\n    Handle(const Handle&) = delete;\n    Handle& operator=(const Handle&) = delete;\nprivate:\n    std::unique_ptr<Resource> resource_;\n};","note":"Deleting copy operations and defaulting noexcept moves expresses exclusive ownership.","standard":"C++17"},{"id":"ex-slicing-variant","lessonId":"value-semantics-slicing","title":"Store alternatives without a base","code":"using Node = std::variant<Circle, Square, Triangle>;\nstd::vector<Node> nodes;\nnodes.push_back(Circle{2.0});\ndouble a = std::visit([](const auto& n) { return n.area(); }, nodes[0]);","note":"variant stores each concrete value with its real type and size; visit restores type-specific behaviour.","standard":"C++17"},{"id":"ex-move-exchange","lessonId":"move-is-a-cast","title":"Replace a value and keep the old one","code":"std::string previous = std::exchange(current, next);","note":"std::exchange moves the old value out and assigns the new one in a single expression.","standard":"C++17"},{"id":"ex-forward-make-unique","lessonId":"forwarding-reference-forward","title":"Perfect-forward into make_unique","code":"template <class... Args>\nstd::unique_ptr<Widget> make(Args&&... args) {\n    return std::make_unique<Widget>(std::forward<Args>(args)...);\n}","note":"The factory forwards each argument; it does not copy strings or slices derived types.","standard":"C++17"},{"id":"ex-unique-by-value","lessonId":"unique-ptr-single-owner","title":"Transfer ownership through a parameter","code":"void install(std::unique_ptr<Widget> widget) {\n    registry.push_back(std::move(widget));\n}\ninstall(std::move(widget));","note":"Passing unique_ptr by value makes the ownership transfer explicit in the signature.","standard":"C++17"},{"id":"ex-shared-from-this","lessonId":"shared-ptr-cycles","title":"Hand out a shared_ptr to yourself","code":"class Session : public std::enable_shared_from_this<Session> {\npublic:\n    std::shared_ptr<Session> keep_alive() {\n        return shared_from_this();\n    }\n};","note":"The object must already be owned by a shared_ptr; do not call this on a stack object.","standard":"C++17"},{"id":"ex-optional-transform","lessonId":"optional-models-absence","title":"Map an optional value","code":"auto port = find_port(cfg).transform([](int p) { return p + 1; });","note":"transform applies only when a value exists and propagates absence otherwise.","standard":"C++23"},{"id":"ex-expected-and-then","lessonId":"expected-errors-as-values","title":"Chain expected operations","code":"auto config = read_file(path)\n    .and_then(parse)\n    .and_then(validate);","note":"and_then stops at the first error and carries the typed failure through the chain.","standard":"C++23"},{"id":"ex-noexcept-static-assert","lessonId":"noexcept-enables-moves","title":"Assert the move contract","code":"static_assert(std::is_nothrow_move_constructible_v<Buffer>);\nstatic_assert(std::is_nothrow_move_assignable_v<Buffer>);","note":"These static assertions make a noexcept regression a compile error.","standard":"C++17"},{"id":"ex-nodiscard-enum","lessonId":"nodiscard-ignored-errors","title":"A status enum you must consume","code":"enum class [[nodiscard]] SaveStatus { ok, open_failed, write_failed };\nSaveStatus save(const Path&, const Data&);","note":"The attribute on the enum forces every caller to handle or explicitly discard the status.","standard":"C++17"},{"id":"ex-ranges-tie-break","lessonId":"strict-weak-ordering","title":"Deterministic multi-key sort","code":"std::ranges::sort(rows, [](const Row& a, const Row& b) {\n    return std::tie(a.score, a.name) < std::tie(b.score, b.name);\n});","note":"std::tie gives a strict, transitive ordering and a deterministic tie-break.","standard":"C++20"}];
+
+const EXAMPLE_PAGE_SIZE = 24;
+const LEVEL_ORDER = { beginner: 0, intermediate: 1, advanced: 2 };
+const LEVEL_BY_STAGE = {
+  1: "intermediate",
+  2: "intermediate",
+  3: "intermediate",
+  4: "advanced",
+  5: "advanced",
+  6: "advanced",
+  7: "beginner",
+  8: "intermediate",
+  9: "advanced",
+};
 
 const state = {
   lessons: [],
@@ -43,11 +59,16 @@ const state = {
   query: "",
   stage: "all",
   mastery: "all",
+  exampleQuery: "",
+  exampleLevel: "all",
+  exampleStage: "all",
+  exampleShown: EXAMPLE_PAGE_SIZE,
 };
 
 let progress = { version: 1, lessons: {} };
 let lessonById = new Map();
 let stageByNumber = new Map();
+let examples = [];
 
 const el = (selector, root = document) => root.querySelector(selector);
 const els = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -73,6 +94,9 @@ async function init() {
 
   renderStageFilters();
   renderLessons();
+  buildExampleVault();
+  renderExampleTrackOptions();
+  renderExamples();
   updateProgressUI();
 
   el("#stat-lessons").textContent = String(state.lessons.length);
@@ -491,6 +515,215 @@ function updateCardStatus(card, status) {
 }
 
 /* --------------------------------------------------------------------------
+   Example vault: 108 lesson hazard/fix snippets + 92 variations
+   -------------------------------------------------------------------------- */
+const EXAMPLE_KIND_LABELS = { hazard: "Hazard", fix: "Fixed", variation: "Variation" };
+let exampleById = new Map();
+
+function buildExampleVault() {
+  const derived = [];
+  const lessonOrder = new Map(state.lessons.map((lesson, index) => [lesson.id, index]));
+
+  for (const lesson of state.lessons) {
+    const stage = stageByNumber.get(lesson.stage);
+    const base = {
+      lessonId: lesson.id,
+      lessonTitle: lesson.title,
+      lessonOrder: lessonOrder.get(lesson.id) ?? 0,
+      stage: lesson.stage,
+      level: LEVEL_BY_STAGE[lesson.stage] || "advanced",
+      topic: stage ? stage.short : lesson.stage_title,
+      standard: lesson.standard,
+    };
+
+    derived.push({
+      ...base,
+      id: `${lesson.id}--hazard`,
+      title: lesson.title,
+      kind: "hazard",
+      code: lesson.broken_code,
+      note: lesson.compiler_error,
+    });
+    derived.push({
+      ...base,
+      id: `${lesson.id}--fix`,
+      title: lesson.title,
+      kind: "fix",
+      code: lesson.fixed_code,
+      note: lesson.mental_model,
+    });
+  }
+
+  const extras = EXTRA_EXAMPLES.map((example) => {
+    const lesson = lessonById.get(example.lessonId);
+    if (!lesson) return null;
+    const stage = stageByNumber.get(lesson.stage);
+    return {
+      ...example,
+      stage: lesson.stage,
+      lessonOrder: lessonOrder.get(lesson.id) ?? 0,
+      level: LEVEL_BY_STAGE[lesson.stage] || "advanced",
+      topic: stage ? stage.short : lesson.stage_title,
+      lessonTitle: lesson.title,
+      kind: "variation",
+      standard: example.standard || lesson.standard,
+    };
+  }).filter(Boolean);
+
+  examples = [...derived, ...extras].sort((a, b) => {
+    const byLevel = (LEVEL_ORDER[a.level] ?? 3) - (LEVEL_ORDER[b.level] ?? 3);
+    if (byLevel !== 0) return byLevel;
+    if (a.stage !== b.stage) return a.stage - b.stage;
+    if (a.lessonOrder !== b.lessonOrder) return a.lessonOrder - b.lessonOrder;
+    const kindOrder = { hazard: 0, fix: 1, variation: 2 };
+    return (kindOrder[a.kind] ?? 3) - (kindOrder[b.kind] ?? 3);
+  });
+
+  exampleById = new Map(examples.map((example) => [example.id, example]));
+
+  el("#example-total").textContent = String(examples.length);
+  el("#example-breakdown").textContent =
+    `${derived.length} lesson snippets · ${extras.length} variations`;
+
+  if (examples.length !== 200) {
+    console.warn(`Modern C++ Atlas: expected 200 examples, found ${examples.length}.`);
+  }
+}
+
+function renderExampleTrackOptions() {
+  const select = el("#example-topic");
+  select.replaceChildren();
+
+  const all = document.createElement("option");
+  all.value = "all";
+  all.textContent = "All tracks";
+  select.append(all);
+
+  for (const stage of state.stages) {
+    const option = document.createElement("option");
+    option.value = String(stage.n);
+    option.textContent = `${String(stage.n).padStart(2, "0")} · ${stage.short}`;
+    select.append(option);
+  }
+}
+
+function filteredExamples() {
+  const terms = state.exampleQuery
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  return examples.filter((example) => {
+    if (state.exampleLevel !== "all" && example.level !== state.exampleLevel) return false;
+    if (state.exampleStage !== "all" && example.stage !== Number(state.exampleStage)) return false;
+    if (terms.length === 0) return true;
+    const haystack = [
+      example.title,
+      example.lessonTitle,
+      example.note,
+      example.code,
+      example.topic,
+      example.level,
+      EXAMPLE_KIND_LABELS[example.kind],
+    ]
+      .join("\n")
+      .toLowerCase();
+    return terms.every((term) => haystack.includes(term));
+  });
+}
+
+function renderExamples() {
+  if (examples.length === 0) return;
+
+  const filtered = filteredExamples();
+  const visible = filtered.slice(0, state.exampleShown);
+  const host = el("#example-grid");
+  const template = el("#example-template");
+  host.replaceChildren();
+
+  for (const example of visible) {
+    const fragment = template.content.cloneNode(true);
+    const card = fragment.querySelector(".example-card");
+    card.dataset.exampleId = example.id;
+    card.dataset.level = example.level;
+    card.dataset.kind = example.kind;
+
+    fragment.querySelector('[data-role="level"]').textContent = example.level;
+    fragment.querySelector('[data-role="kind"]').textContent = EXAMPLE_KIND_LABELS[example.kind];
+    fragment.querySelector('[data-role="stage"]').textContent = `Stage ${String(example.stage).padStart(2, "0")}`;
+    fragment.querySelector('[data-role="standard"]').textContent = example.standard;
+
+    setRichText(fragment.querySelector('[data-role="title"]'), example.title, state.exampleQuery);
+    setRichText(fragment.querySelector('[data-role="note"]'), example.note, state.exampleQuery);
+    fragment.querySelector('[data-role="code"]').innerHTML = highlightCpp(example.code);
+
+    const lessonLink = fragment.querySelector('[data-role="lesson-link"]');
+    lessonLink.href = `#${example.lessonId}`;
+    lessonLink.title = `Open the full lesson: ${example.lessonTitle}`;
+
+    host.append(fragment);
+  }
+
+  const search = el("#example-search");
+  el("#example-search-clear").hidden = state.exampleQuery.length === 0;
+  el("#example-clear").hidden =
+    !state.exampleQuery.trim() && state.exampleLevel === "all" && state.exampleStage === "all";
+  el("#example-empty").hidden = filtered.length !== 0;
+  el("#example-load").hidden = filtered.length === 0;
+  el("#example-load-more").hidden = visible.length >= filtered.length;
+
+  for (const button of els("#example-levels button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.exampleLevel === state.exampleLevel));
+  }
+  el("#example-topic").value = state.exampleStage;
+  if (search !== document.activeElement) search.value = state.exampleQuery;
+
+  const results = el("#example-results");
+  if (filtered.length === examples.length) {
+    results.textContent = `Showing ${visible.length} of ${examples.length} examples`;
+  } else {
+    results.textContent = `Showing ${visible.length} of ${filtered.length} matching examples`;
+  }
+  el("#example-progress").textContent = `${visible.length} of ${filtered.length} shown`;
+}
+
+function clearExampleFilters() {
+  state.exampleQuery = "";
+  state.exampleLevel = "all";
+  state.exampleStage = "all";
+  state.exampleShown = EXAMPLE_PAGE_SIZE;
+  renderExamples();
+}
+
+function handleExampleClick(event) {
+  const card = event.target.closest(".example-card");
+  if (!card) return;
+
+  const action = event.target.closest("[data-action]");
+  if (action && action.dataset.action === "copy-example") {
+    event.preventDefault();
+    const example = exampleById.get(card.dataset.exampleId);
+    if (!example) return;
+    copyText(example.code).then((ok) => {
+      if (!ok) {
+        toast("Copy failed. Select the code and copy it manually.", "error");
+        return;
+      }
+      flashCopied(action);
+      toast("Example copied.", "ok");
+    });
+    return;
+  }
+
+  const link = event.target.closest('[data-role="lesson-link"]');
+  if (link) {
+    // A different lesson search/filter may be hiding the destination.
+    clearAllFilters();
+  }
+}
+
+/* --------------------------------------------------------------------------
    Progress summary
    -------------------------------------------------------------------------- */
 function updateProgressUI() {
@@ -578,6 +811,41 @@ function bindStaticEvents() {
 
   el("#lesson-sections").addEventListener("click", handleLessonClick);
   el("#lesson-sections").addEventListener("input", handleNoteInput);
+
+  const exampleSearch = el("#example-search");
+  let exampleSearchTimer = 0;
+  exampleSearch.addEventListener("input", () => {
+    state.exampleQuery = exampleSearch.value;
+    state.exampleShown = EXAMPLE_PAGE_SIZE;
+    el("#example-search-clear").hidden = state.exampleQuery.length === 0;
+    window.clearTimeout(exampleSearchTimer);
+    exampleSearchTimer = window.setTimeout(renderExamples, 120);
+  });
+  el("#example-search-clear").addEventListener("click", () => {
+    state.exampleQuery = "";
+    exampleSearch.value = "";
+    state.exampleShown = EXAMPLE_PAGE_SIZE;
+    renderExamples();
+    exampleSearch.focus();
+  });
+  el("#example-levels").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-example-level]");
+    if (!button) return;
+    state.exampleLevel = button.dataset.exampleLevel;
+    state.exampleShown = EXAMPLE_PAGE_SIZE;
+    renderExamples();
+  });
+  el("#example-topic").addEventListener("change", (event) => {
+    state.exampleStage = event.target.value;
+    state.exampleShown = EXAMPLE_PAGE_SIZE;
+    renderExamples();
+  });
+  el("#example-clear").addEventListener("click", clearExampleFilters);
+  el("#example-load-more").addEventListener("click", () => {
+    state.exampleShown += EXAMPLE_PAGE_SIZE;
+    renderExamples();
+  });
+  el("#example-grid").addEventListener("click", handleExampleClick);
 
   el("#export-progress").addEventListener("click", exportProgress);
   el("#reset-progress").addEventListener("click", openResetDialog);

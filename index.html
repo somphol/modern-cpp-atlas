@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Modern C++ Atlas — Value semantics, OOP, concepts & concurrency</title>
-  <meta name="description" content="A field guide for experienced engineers: 54 lessons on modern C++17/20/23 lifetime, ownership, object-oriented design, error handling, concepts, memory layout and concurrency — with real diagnostics, fixes and drills." />
+  <meta name="description" content="A field guide for experienced engineers: 54 lessons and a 200-example vault on modern C++17/20/23 lifetime, ownership, object-oriented design, error handling, concepts, memory layout and concurrency — with real diagnostics, fixes and drills." />
   <meta name="theme-color" content="#0b0e11" />
   <meta property="og:title" content="Modern C++ Atlas" />
-  <meta property="og:description" content="Fifty-four lessons on the C++ that decides whether a system is fast, correct and debuggable." />
+  <meta property="og:description" content="Fifty-four lessons and 200 indexed examples on the C++ that decides whether a system is fast, correct and debuggable." />
   <meta property="og:type" content="website" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f766e'/%3E%3Ctext x='32' y='43' font-family='monospace' font-size='26' font-weight='700' fill='%23f6f2e9' text-anchor='middle'%3EC%2B%2B%3C/text%3E%3C/svg%3E" />
 
@@ -54,6 +54,7 @@
 
       <nav class="header-nav" aria-label="Primary">
         <a href="#lessons">Lessons</a>
+        <a href="#examples">Examples</a>
         <a href="#how-it-works">How it works</a>
         <a href="#reference">Reference</a>
       </nav>
@@ -77,7 +78,8 @@
           <p class="hero-lede">
             Fifty-four lessons on the decisions that make modern C++ fast, correct and debuggable:
             lifetime, ownership, value categories, object design, constraints, memory layout and
-            thread order. The new OOP ladder runs from encapsulation to ABI-stable interfaces.
+            thread order. The new OOP ladder runs from encapsulation to ABI-stable interfaces,
+            and a 200-example vault indexes every snippet by level and track.
           </p>
 
           <div class="hero-actions flex flex-wrap items-center">
@@ -86,6 +88,10 @@
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
             </a>
             <a class="btn btn-ghost" href="#oop-class-invariant">OOP: beginner → advanced</a>
+            <a class="btn btn-outline" href="#examples">
+              Browse 200 examples
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+            </a>
           </div>
 
           <dl class="hero-stats" aria-label="Atlas at a glance">
@@ -220,6 +226,68 @@
       </div>
     </section>
 
+    <section id="examples" class="examples-section" aria-labelledby="examples-title">
+      <div class="wrap">
+        <header class="examples-heading">
+          <div>
+            <p class="eyebrow">Example vault</p>
+            <h2 id="examples-title">200 examples, one index</h2>
+            <p class="section-lede">
+              Every hazard and fix from the 54 lessons, plus 92 focused variations. Filter by level
+              or track, search the code and notes, then jump back to the full micro-loop.
+            </p>
+          </div>
+          <div class="example-total">
+            <span id="example-total">200</span>
+            <span class="example-total-label">examples</span>
+            <small id="example-breakdown">108 lesson snippets · 92 variations</small>
+          </div>
+        </header>
+
+        <div class="example-controls">
+          <div class="example-search">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/></svg>
+            <label class="sr-only" for="example-search">Search examples</label>
+            <input id="example-search" type="search" placeholder="Search 200 examples, code or notes…" autocomplete="off" spellcheck="false" />
+            <button type="button" id="example-search-clear" class="search-clear" aria-label="Clear example search" hidden>×</button>
+          </div>
+
+          <div class="example-filter-row">
+            <div class="segmented" id="example-levels" role="group" aria-label="Filter examples by level">
+              <button type="button" data-example-level="all" aria-pressed="true">All</button>
+              <button type="button" data-example-level="beginner" aria-pressed="false">Beginner</button>
+              <button type="button" data-example-level="intermediate" aria-pressed="false">Intermediate</button>
+              <button type="button" data-example-level="advanced" aria-pressed="false">Advanced</button>
+            </div>
+            <label class="example-topic">
+              <span>Track</span>
+              <select id="example-topic">
+                <option value="all">All tracks</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="example-results-line">
+          <p id="example-results" aria-live="polite">Showing 24 of 200 examples</p>
+          <button type="button" id="example-clear" class="link-button" hidden>Clear example filters</button>
+        </div>
+
+        <div class="example-grid" id="example-grid"></div>
+
+        <div class="example-empty" id="example-empty" hidden>
+          <span aria-hidden="true">∅</span>
+          <h3>No examples match.</h3>
+          <p>Try a level, a track, or a shorter search term such as <code>noexcept</code>.</p>
+        </div>
+
+        <div class="example-load" id="example-load">
+          <button type="button" id="example-load-more" class="btn btn-outline">Load 24 more</button>
+          <p id="example-progress">24 of 200 shown</p>
+        </div>
+      </div>
+    </section>
+
     <section id="how-it-works" class="method" aria-labelledby="method-title">
       <div class="wrap">
         <div class="section-heading">
@@ -333,6 +401,29 @@
       </header>
       <div class="lesson-list" data-role="stage-lessons"></div>
     </section>
+  </template>
+
+  <template id="example-template">
+    <article class="example-card" data-level="" data-kind="">
+      <header class="example-card-head">
+        <div class="example-tags">
+          <span class="example-level" data-role="level"></span>
+          <span class="example-kind" data-role="kind"></span>
+        </div>
+        <button type="button" class="example-copy" data-action="copy-example" aria-label="Copy this example">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg>
+          <span data-role="copy-label">Copy</span>
+        </button>
+      </header>
+      <h3 class="example-title" data-role="title"></h3>
+      <pre tabindex="0" aria-label="Example code"><code data-role="code"></code></pre>
+      <p class="example-note" data-role="note"></p>
+      <footer class="example-foot">
+        <a class="example-lesson-link" data-role="lesson-link" href="#">Full lesson ↑</a>
+        <span class="example-stage" data-role="stage"></span>
+        <span class="example-standard" data-role="standard"></span>
+      </footer>
+    </article>
   </template>
 
   <template id="lesson-template">
