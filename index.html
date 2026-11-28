@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Modern C++ Atlas — Value semantics, RAII, concepts & concurrency</title>
+  <meta name="description" content="A field guide for experienced engineers: 30 lessons on modern C++17/20 lifetime, move semantics, error handling, concepts, memory layout and concurrency — with real diagnostics, fixes and drills." />
+  <meta name="theme-color" content="#0b0e11" />
+  <meta property="og:title" content="Modern C++ Atlas" />
+  <meta property="og:description" content="Thirty lessons on the C++ that decides whether a system is fast, correct and debuggable." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f766e'/%3E%3Ctext x='32' y='43' font-family='monospace' font-size='26' font-weight='700' fill='%23f6f2e9' text-anchor='middle'%3EC%2B%2B%3C/text%3E%3C/svg%3E" />
+
+  <script>
+    // Resolve theme before first paint to avoid a flash.
+    (function () {
+      try {
+        var stored = localStorage.getItem("cpp-atlas.theme");
+        var theme = stored === "light" || stored === "dark"
+          ? stored
+          : (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        document.documentElement.dataset.theme = theme;
+      } catch (_) { /* storage may be blocked; CSS default applies */ }
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      corePlugins: { preflight: false },
+      theme: { extend: {} }
+    };
+  </script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body id="top">
+  <a class="skip-link" href="#lessons">Skip to lessons</a>
+
+  <div class="page-grain" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="wrap header-inner flex items-center">
+      <a class="brand" href="#top" aria-label="Modern C++ Atlas, back to top">
+        <span class="brand-mark" aria-hidden="true">C<sup>++</sup></span>
+        <span class="brand-text">
+          <span class="brand-title">Modern C++ Atlas</span>
+          <span class="brand-sub">A field guide · C++17 / C++20</span>
+        </span>
+      </a>
+
+      <nav class="header-nav" aria-label="Primary">
+        <a href="#lessons">Lessons</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#reference">Reference</a>
+      </nav>
+
+      <div class="header-tools">
+        <span class="edition-tag"><span class="live-dot" aria-hidden="true"></span>30 lessons</span>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to light theme" title="Toggle theme">
+          <svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
+          <svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.4 8.4 0 1 0 10.2 10.2Z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-rule" aria-hidden="true"></span>A field guide for engineers who already ship C++</p>
+          <h1 id="hero-title" class="hero-title">The C++ you <em>actually</em> reason about.</h1>
+          <p class="hero-lede">
+            Thirty lessons on the decisions that make modern C++ fast, correct and debuggable:
+            lifetime, ownership, value categories, constraints, memory layout and thread order.
+            No syntax tours. No legacy memory management.
+          </p>
+
+          <div class="hero-actions flex flex-wrap items-center">
+            <a class="btn btn-primary" href="#raii-deterministic-lifetime">
+              Start with RAII
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+            </a>
+            <a class="btn btn-ghost" href="#how-it-works">How the loop works</a>
+          </div>
+
+          <dl class="hero-stats" aria-label="Atlas at a glance">
+            <div><dt>Lessons</dt><dd id="stat-lessons">30</dd></div>
+            <div><dt>Tracks</dt><dd id="stat-stages">6</dd></div>
+            <div><dt>Study time</dt><dd><span id="stat-minutes">347</span><span class="unit"> min</span></dd></div>
+            <div><dt>Mastered</dt><dd><span id="stat-mastered">0</span><span class="unit"> / 30</span></dd></div>
+          </dl>
+        </div>
+
+        <aside class="hero-aside" aria-label="The four-part learning loop">
+          <div class="loop-card">
+            <div class="loop-card-head">
+              <span class="eyebrow">The micro-loop</span>
+              <span class="loop-mark" aria-hidden="true">↻</span>
+            </div>
+            <ol class="loop-list">
+              <li><span class="loop-num">01</span><div><strong>Mental model</strong><p>One sentence you can carry into a code review.</p></div></li>
+              <li><span class="loop-num">02</span><div><strong>Hazard &amp; fix</strong><p>Read the diagnostic before the cure.</p></div></li>
+              <li><span class="loop-num">03</span><div><strong>Constraint drill</strong><p>Try it. The hint stays folded until you do.</p></div></li>
+              <li><span class="loop-num">04</span><div><strong>Mastery</strong><p>It compiles, then you can explain why.</p></div></li>
+            </ol>
+            <p class="loop-foot">Progress stays in this browser. Nothing is uploaded.</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="progress-section" aria-labelledby="progress-title">
+      <div class="wrap">
+        <div class="progress-panel">
+          <div class="progress-head">
+            <div>
+              <p class="eyebrow" id="progress-title">Your atlas</p>
+              <p class="progress-big"><span id="progress-percent">0</span><span class="pct">%</span></p>
+            </div>
+            <p class="progress-note" id="progress-summary-text">Nothing marked yet. Start with one lesson and mark it <em>Compiles</em>.</p>
+            <div class="progress-track-wrap">
+              <div class="progress-track" id="progress-track" role="progressbar" aria-labelledby="progress-title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div class="progress-fill" id="progress-bar"></div>
+              </div>
+              <p class="progress-scale"><span>0</span><span>can explain</span></p>
+            </div>
+          </div>
+
+          <dl class="summary-strip" aria-label="Mastery summary">
+            <div class="summary-cell" data-status-cell="0">
+              <dt><span class="status-dot" aria-hidden="true"></span>Not started</dt>
+              <dd id="count-not-started">30</dd>
+            </div>
+            <div class="summary-cell" data-status-cell="1">
+              <dt><span class="status-dot" aria-hidden="true"></span>Compiles</dt>
+              <dd id="count-compiles">0</dd>
+            </div>
+            <div class="summary-cell" data-status-cell="2">
+              <dt><span class="status-dot" aria-hidden="true"></span>Can explain</dt>
+              <dd id="count-explained">0</dd>
+            </div>
+            <div class="summary-cell summary-cell-time">
+              <dt>Time marked</dt>
+              <dd><span id="count-minutes">0</span><span class="unit"> min</span></dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <div class="data-note wrap" id="data-source-note" hidden>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+      <p><strong>Offline preview.</strong> The built-in lesson dataset is active because <code>curriculum.json</code> could not be fetched. Serve the folder over HTTP for the canonical dataset.</p>
+      <button type="button" class="icon-btn" id="dismiss-data-note" aria-label="Dismiss notice">×</button>
+    </div>
+
+    <div class="toolbar" id="toolbar">
+      <div class="wrap toolbar-inner">
+        <div class="toolbar-top">
+          <div class="search-shell">
+            <svg class="icon search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/></svg>
+            <label class="sr-only" for="search-input">Search lessons</label>
+            <input id="search-input" type="search" placeholder="Search hazards, diagnostics, drills…" autocomplete="off" spellcheck="false" />
+            <kbd class="search-kbd" aria-hidden="true">/</kbd>
+            <button type="button" id="search-clear" class="search-clear" aria-label="Clear search" hidden>×</button>
+          </div>
+
+          <div class="toolbar-buttons flex items-center">
+            <button id="export-progress" class="btn btn-small btn-outline" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>
+              Export
+            </button>
+            <button id="reset-progress" class="btn btn-small btn-quiet" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13"/></svg>
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-group filter-group-track">
+            <span class="filter-label" id="track-label">Track</span>
+            <div class="chip-row" id="stage-filters" role="group" aria-labelledby="track-label">
+              <!-- Stage chips are rendered by script.js -->
+            </div>
+          </div>
+        </div>
+
+        <div class="results-line">
+          <p id="results-count" aria-live="polite">Showing all 30 lessons</p>
+          <div class="results-tools">
+            <div class="filter-group filter-group-mastery">
+              <span class="filter-label" id="mastery-label">Mastery</span>
+              <div class="segmented" id="mastery-filters" role="group" aria-labelledby="mastery-label">
+                <button type="button" data-mastery="all" aria-pressed="true">All</button>
+                <button type="button" data-mastery="0" aria-pressed="false" aria-label="Not started" title="Not started">New</button>
+                <button type="button" data-mastery="1" aria-pressed="false">Compiles</button>
+                <button type="button" data-mastery="2" aria-pressed="false" aria-label="Can explain" title="Can explain">Explains</button>
+              </div>
+            </div>
+            <button type="button" id="clear-filters" class="link-button" hidden>Clear filters</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section id="lessons" class="lessons" aria-label="Lessons">
+      <div class="wrap" id="lesson-sections"></div>
+
+      <div class="wrap empty-state" id="empty-state" hidden>
+        <span class="empty-mark" aria-hidden="true">∅</span>
+        <h2>No lessons match that query.</h2>
+        <p>Try a standard name (<code>span</code>), a hazard (<code>dangling</code>), or a diagnostic phrase (<code>use-after-move</code>).</p>
+        <button type="button" class="btn btn-primary btn-small" id="empty-clear">Clear all filters</button>
+      </div>
+    </section>
+
+    <section id="how-it-works" class="method" aria-labelledby="method-title">
+      <div class="wrap">
+        <div class="section-heading">
+          <p class="eyebrow">Method</p>
+          <h2 id="method-title">Four passes over each hazard</h2>
+          <p class="section-lede">
+            The atlas is designed to be worked, not read once. Every card follows the same loop,
+            so the page becomes a checklist rather than a tutorial.
+          </p>
+        </div>
+
+        <div class="method-grid">
+          <article class="method-card">
+            <span class="method-num">01</span>
+            <h3>Hold the model</h3>
+            <p>Read the one-sentence guarantee first. If you cannot restate it in your own words, the code below will not stick.</p>
+          </article>
+          <article class="method-card">
+            <span class="method-num">02</span>
+            <h3>Read the diagnostic</h3>
+            <p>Real compiler, sanitizer and tool output is shown before the fix. Learn the shape of the failure, not just the cure.</p>
+          </article>
+          <article class="method-card">
+            <span class="method-num">03</span>
+            <h3>Take the constraint</h3>
+            <p>Each drill adds a restriction that rules out the naive fix. Attempt it before opening the self-check hint.</p>
+          </article>
+          <article class="method-card">
+            <span class="method-num">04</span>
+            <h3>Mark honestly</h3>
+            <p><em>Compiles</em> means you built it. <em>Can explain</em> means you could defend it in review. Only the second counts as mastered.</p>
+          </article>
+        </div>
+
+        <div class="standards-note">
+          <div>
+            <p class="eyebrow">Standards note</p>
+            <h3>C++17, C++20, and one C++23 guest</h3>
+          </div>
+          <p>
+            Lessons default to C++17 or C++20 and say so on the card. <code>std::expected</code> is C++23;
+            the card shows the C++20 status-enum equivalent as well. <code>std::jthread</code>, <code>std::span</code>,
+            concepts and ranges require C++20. Compiler output is representative of GCC 13/Clang 17 with
+            <code>-Wall -Wextra</code> and sanitizers enabled. Snippets are teaching excerpts:
+            helpers such as <code>load()</code>, <code>use()</code> and <code>send()</code> are implied.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="reference" class="reference" aria-labelledby="reference-title">
+      <div class="wrap reference-grid grid">
+        <div>
+          <p class="eyebrow">Reference shelf</p>
+          <h2 id="reference-title">Go deeper than this page</h2>
+          <p class="section-lede">Primary sources for the guarantees each lesson relies on.</p>
+        </div>
+        <ul class="reference-list">
+          <li><a href="https://en.cppreference.com/w/cpp" target="_blank" rel="noopener noreferrer"><span>cppreference</span><span class="ref-note">The working standard, annotated</span></a></li>
+          <li><a href="https://eel.is/c++draft/" target="_blank" rel="noopener noreferrer"><span>The C++ draft</span><span class="ref-note">Normative wording when it matters</span></a></li>
+          <li><a href="https://godbolt.org/" target="_blank" rel="noopener noreferrer"><span>Compiler Explorer</span><span class="ref-note">Inspect the assembly, change the flags</span></a></li>
+          <li><a href="https://wandbox.org/" target="_blank" rel="noopener noreferrer"><span>Wandbox</span><span class="ref-note">Quick multi-compiler experiments</span></a></li>
+          <li><a href="https://github.com/isocpp/CppCoreGuidelines" target="_blank" rel="noopener noreferrer"><span>C++ Core Guidelines</span><span class="ref-note">Lifetime and ownership rules</span></a></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <span class="brand-mark small" aria-hidden="true">C<sup>++</sup></span>
+        <p>Modern C++ Atlas. Static, local-first, zero build.</p>
+      </div>
+      <p class="footer-meta">Progress and notes live in <code>localStorage</code>. No account, no telemetry, no network calls except this site’s own curriculum file, fonts, the Tailwind CDN, and the links you choose to open.</p>
+      <a class="link-button" href="#top">Back to top ↑</a>
+    </div>
+  </footer>
+
+  <button type="button" id="to-top" class="to-top" aria-label="Back to top" hidden>↑</button>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <dialog id="reset-dialog" class="dialog" aria-labelledby="reset-title" aria-describedby="reset-desc">
+    <div class="dialog-body">
+      <p class="eyebrow">Destructive action</p>
+      <h2 id="reset-title">Reset all progress?</h2>
+      <p id="reset-desc">This clears every mastery status and every learner note in this browser. It cannot be undone. Export first if you want a copy.</p>
+      <div class="dialog-actions flex flex-wrap">
+        <button type="button" class="btn btn-ghost" id="cancel-reset">Keep progress</button>
+        <button type="button" class="btn btn-danger" id="confirm-reset">Reset everything</button>
+      </div>
+    </div>
+  </dialog>
+
+  <template id="stage-template">
+    <section class="stage-section">
+      <header class="stage-header">
+        <div class="stage-index">
+          <span class="stage-index-label">Stage</span>
+          <span class="stage-index-number" data-role="stage-number">01</span>
+        </div>
+        <div class="stage-heading">
+          <h2 data-role="stage-title"></h2>
+          <p data-role="stage-blurb"></p>
+        </div>
+        <div class="stage-meter">
+          <p><span data-role="stage-count">0 / 5</span> can explain</p>
+          <div class="meter-track" aria-hidden="true"><span data-role="stage-fill"></span></div>
+        </div>
+      </header>
+      <div class="lesson-list" data-role="stage-lessons"></div>
+    </section>
+  </template>
+
+  <template id="lesson-template">
+    <article class="lesson-card" data-stage="" data-status="0">
+      <header class="lesson-head">
+        <div class="lesson-kicker">
+          <span class="stage-pill" data-role="stage-pill"><span class="stage-num" data-role="stage-pill-number">1</span><span data-role="stage-pill-title"></span></span>
+          <span class="std-pill" data-role="standard"></span>
+          <span class="duration"><span data-role="duration"></span> min</span>
+          <button type="button" class="mastery-badge" data-action="cycle-status" aria-label="Cycle mastery status for this lesson" title="Cycle mastery: Not started → Compiles → Can explain">
+            <span class="status-dot" aria-hidden="true"></span><span data-role="badge-text">Not started</span>
+          </button>
+        </div>
+        <div class="lesson-title-row">
+          <h3 class="lesson-title">
+            <a class="lesson-anchor" data-role="title-link" href="#"><span data-role="title"></span></a>
+          </h3>
+          <button type="button" class="icon-btn copy-link" data-action="copy-link" aria-label="Copy direct link to this lesson" title="Copy direct link">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="mental-model" aria-label="Mental model">
+        <span class="block-label">01 · Mental model</span>
+        <p data-role="mental-model"></p>
+      </section>
+
+      <section class="hazard-section" aria-label="Hazard, diagnostic and fix">
+        <div class="hazard-heading">
+          <span class="block-label">02 · Hazard → fix</span>
+          <span class="hazard-rule" aria-hidden="true"></span>
+        </div>
+
+        <div class="code-panel code-panel-broken">
+          <div class="code-head">
+            <span class="code-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="code-label">Broken</span>
+            <span class="code-file">hazard.cpp</span>
+            <span class="code-flag">compiles · wrong</span>
+          </div>
+          <pre tabindex="0" aria-label="Broken code"><code data-role="broken-code"></code></pre>
+        </div>
+
+        <div class="diagnosis-grid">
+          <div class="diagnostic" role="note" aria-label="Compiler or sanitizer diagnostic">
+            <div class="diagnostic-head">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg>
+              <span>Diagnostic / UB</span>
+            </div>
+            <p data-role="compiler-error"></p>
+          </div>
+          <div class="why-block">
+            <span class="block-label">Why it fails</span>
+            <p data-role="why"></p>
+          </div>
+        </div>
+
+        <div class="code-panel code-panel-fixed">
+          <div class="code-head">
+            <span class="code-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="code-label">Fixed</span>
+            <span class="code-file">idiomatic.cpp</span>
+            <button type="button" class="code-copy" data-action="copy-code" aria-label="Copy the fixed code">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg>
+              <span data-role="copy-label">Copy</span>
+            </button>
+          </div>
+          <pre tabindex="0" aria-label="Fixed code"><code data-role="fixed-code"></code></pre>
+        </div>
+      </section>
+
+      <section class="drill-section" aria-label="Constraint drill">
+        <div class="drill-head">
+          <span class="drill-num" aria-hidden="true">03</span>
+          <span class="block-label">Constraint drill</span>
+          <span class="drill-time">one sitting</span>
+        </div>
+        <p class="drill-prompt" data-role="drill"></p>
+        <details class="hint-disclosure">
+          <summary>Self-check hint / approach <span class="summary-note">try first</span></summary>
+          <p data-role="hint"></p>
+        </details>
+        <label class="note-field">
+          <span class="note-label">Your note <span class="note-status" data-role="note-status"></span></span>
+          <textarea data-role="note" rows="2" placeholder="Where would this bite in your codebase?" maxlength="2000"></textarea>
+        </label>
+      </section>
+
+      <footer class="lesson-actions">
+        <div class="mastery-control" role="group" aria-label="Mastery status for this lesson">
+          <span class="mastery-label">04 · Mastery</span>
+          <div class="mastery-options">
+            <button type="button" data-status="0" aria-pressed="true"><span class="status-dot" aria-hidden="true"></span>Not started</button>
+            <button type="button" data-status="1" aria-pressed="false"><span class="status-dot" aria-hidden="true"></span>Compiles</button>
+            <button type="button" data-status="2" aria-pressed="false"><span class="status-dot" aria-hidden="true"></span>Can explain</button>
+          </div>
+        </div>
+        <div class="action-buttons">
+          <button type="button" class="btn btn-small btn-outline" data-action="copy-code">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg>
+            <span data-role="copy-label">Copy fixed code</span>
+          </button>
+          <a class="btn btn-small btn-quiet" data-role="godbolt" href="https://godbolt.org/" target="_blank" rel="noopener noreferrer" title="Copies the fixed code, then opens Compiler Explorer">
+            Godbolt
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 13v6H5V6h6"/></svg>
+          </a>
+          <a class="btn btn-small btn-quiet" data-role="wandbox" href="https://wandbox.org/" target="_blank" rel="noopener noreferrer" title="Copies the fixed code, then opens Wandbox">
+            Wandbox
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 13v6H5V6h6"/></svg>
+          </a>
+        </div>
+      </footer>
+    </article>
+  </template>
+
+  <noscript>
+    <div class="wrap noscript">Modern C++ Atlas needs JavaScript to render lessons and store progress locally. Enable JavaScript, or read <a href="./curriculum.json">curriculum.json</a> directly.</div>
+  </noscript>
+
+  <script src="./script.js" defer></script>
+</body>
+</html>
