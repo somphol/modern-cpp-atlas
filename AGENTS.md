@@ -2,10 +2,11 @@
 
 ## What it is
 
-A static, zero-build field guide to modern C++ for experienced engineers. Thirty lessons across
-six tracks (RAII and views, move semantics and smart pointers, errors, templates and ranges, memory
-layout, concurrency). Each lesson follows a four-part loop: mental model, hazard plus real
-diagnostic, idiomatic fix, constraint drill. Progress and learner notes live only in
+A static, zero-build field guide to modern C++ for experienced engineers. Fifty-four lessons across
+nine tracks: the modern C++ core (RAII and views, move semantics and smart pointers, errors,
+templates and ranges, memory layout, concurrency) plus a 24-lesson object-oriented ladder (stages
+7–9: beginner foundations, intermediate design, advanced object model). Each lesson follows a
+four-part loop: mental model, hazard plus real diagnostic, idiomatic fix, constraint drill. Progress and learner notes live only in
 `localStorage`.
 
 It is **not** a compiler, playground, course platform, or backend. Compiler Explorer and Wandbox
@@ -23,7 +24,7 @@ python3 -m http.server 8000        # open http://localhost:8000
 open index.html
 
 # Data sanity check (Node, no dependencies)
-node -e "const d=require('./curriculum.json'); if(d.lessons.length!==30) process.exit(1); console.log('ok')"
+node -e "const d=require('./curriculum.json'); if(d.lessons.length!==54 || d.stages.length!==9) process.exit(1); console.log('ok')"
 ```
 
 There is no install step, build step, test framework, or package manager. Deploy by publishing the
@@ -44,7 +45,7 @@ Deployment settings:
 - `script.js` — loads and normalises data, renders, searches/filters, persists progress, exports
   JSON, copies snippets, highlights code, manages theme. `FALLBACK_CURRICULUM` at the top is a
   generated copy of `curriculum.json`.
-- `curriculum.json` — canonical data: top-level `stages` plus 30 lessons.
+- `curriculum.json` — canonical data: top-level `stages` plus 54 lessons.
 
 Behaviour order: theme is resolved inline in `<head>` → `init()` reads localStorage → fetch
 `./curriculum.json` (or fallback) → render filters/sections → `updateProgressUI()` → handle a deep
@@ -60,6 +61,9 @@ link hash. User state is keyed `cpp-atlas.progress.v1`; theme under `cpp-atlas.t
   essential layout, theme tokens or responsive behaviour into Tailwind utilities.
 - **Progress format is a record, not a backup.** Export is one-way by design; there is no import.
   Mastery weights are 50% for `Compiles`, 100% for `Can explain`.
+- **OOP stages 7–9 are appended, not renumbered.** Stages 1–6 remain the modern C++ core.
+  The OOP ladder has eight lessons per level (`beginner`, `intermediate`, `advanced` in tags);
+  keep that order when adding lessons.
 - **Lesson schema is fixed.** Required fields: `id`, `stage`, `stage_title`, `title`,
   `duration_minutes`, `mental_model`, `broken_code`, `compiler_error`, `why_it_fails`, `fixed_code`,
   `drill_prompt`. Optional: `standard`, `hint`, `tags`. IDs are URL hashes.
@@ -78,7 +82,7 @@ link hash. User state is keyed `cpp-atlas.progress.v1`; theme under `cpp-atlas.t
 - Search and filters are in-memory and reset on reload; only mastery, notes and theme persist.
 - GitHub Pages first build can lag behind the push by a minute.
 - No automated test suite is committed. Development verification used headless Chrome over CDP
-  (30 cards, fallback over `file://`, filters, notes/status reload, export, reset, deep links, 320–1440
+  (54 cards across 9 stages, fallback over `file://`, filters, notes/status reload, export, reset, deep links, 320–1440
   px, both themes). Re-run those checks manually after structural changes.
 
 ## Continuity

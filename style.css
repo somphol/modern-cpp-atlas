@@ -28,6 +28,9 @@
   --stage-4: #fbbf24;
   --stage-5: #fb923c;
   --stage-6: #f87171;
+  --stage-7: #f472b6;
+  --stage-8: #a3e635;
+  --stage-9: #22d3ee;
 
   /* Code panels stay dark in both themes, like a terminal inset. */
   --code-bg: #080b0e;
@@ -796,6 +799,9 @@ code, kbd, pre { font-family: var(--font-mono); }
 .chip[data-stage="4"] { --chip-color: var(--stage-4); }
 .chip[data-stage="5"] { --chip-color: var(--stage-5); }
 .chip[data-stage="6"] { --chip-color: var(--stage-6); }
+.chip[data-stage="7"] { --chip-color: var(--stage-7); }
+.chip[data-stage="8"] { --chip-color: var(--stage-8); }
+.chip[data-stage="9"] { --chip-color: var(--stage-9); }
 
 .segmented {
   display: inline-flex;
@@ -846,7 +852,7 @@ code, kbd, pre { font-family: var(--font-mono); }
 /* 5. Stage sections and lesson cards -------------------------------------- */
 .lessons { padding: 34px 0 30px; }
 
-#lessons, #how-it-works, #reference { scroll-margin-top: 145px; }
+#lessons, #how-it-works, #reference { scroll-margin-top: 185px; }
 
 .stage-section {
   min-width: 0;
@@ -928,7 +934,7 @@ code, kbd, pre { font-family: var(--font-mono); }
   background: var(--surface);
   padding: 26px 28px 24px;
   box-shadow: 0 1px 0 rgb(255 255 255 / 0.02);
-  scroll-margin-top: 150px;
+  scroll-margin-top: 190px;
   min-width: 0;
   max-width: 100%;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -949,6 +955,9 @@ code, kbd, pre { font-family: var(--font-mono); }
 .lesson-card[data-stage="4"] { --stage-color: var(--stage-4); }
 .lesson-card[data-stage="5"] { --stage-color: var(--stage-5); }
 .lesson-card[data-stage="6"] { --stage-color: var(--stage-6); }
+.lesson-card[data-stage="7"] { --stage-color: var(--stage-7); }
+.lesson-card[data-stage="8"] { --stage-color: var(--stage-8); }
+.lesson-card[data-stage="9"] { --stage-color: var(--stage-9); }
 
 .lesson-card:target {
   border-color: var(--stage-color);

@@ -43,6 +43,27 @@
       "blurb": "Threads with deterministic teardown, locks without deadlocks, and atomics whose ordering you can actually justify.",
       "short": "Concurrency",
       "color": "#f87171"
+    },
+    {
+      "n": 7,
+      "title": "Object-Oriented C++: Foundations",
+      "blurb": "Beginner level. Start with the object as a keeper of invariants: private state, constructors that establish it, const-correct interfaces, abstract contracts and virtual dispatch that does what the type says.",
+      "short": "OOP Beginner",
+      "color": "#f472b6"
+    },
+    {
+      "n": 8,
+      "title": "Object-Oriented C++: Design",
+      "blurb": "Intermediate level. Design with intent: destruction through base pointers, composition over inheritance, dependency inversion, honest operators, substitutable contracts and narrow roles.",
+      "short": "OOP Intermediate",
+      "color": "#a3e635"
+    },
+    {
+      "n": 9,
+      "title": "Object-Oriented C++: Advanced",
+      "blurb": "Advanced level. Look under the abstraction: CRTP, type erasure, multiple inheritance, the vtable object model, double dispatch, non-virtual interfaces and ABI-stable PImpl.",
+      "short": "OOP Advanced",
+      "color": "#22d3ee"
     }
   ],
   "lessons": [
@@ -647,6 +668,520 @@
         "condition-variable",
         "predicate",
         "wakeup"
+      ]
+    },
+    {
+      "id": "oop-class-invariant",
+      "stage": 7,
+      "stage_title": "Object-Oriented C++: Foundations",
+      "title": "A class is an invariant, not a struct with methods",
+      "duration_minutes": 10,
+      "standard": "C++17",
+      "mental_model": "Encapsulation is a boundary around an invariant: a relationship between members that must hold before and after every public operation. Public data moves that responsibility onto every caller.",
+      "broken_code": "#include <cstdint>\n#include <iostream>\n\nstruct Account {\n    std::int64_t cents;                 // anyone can write this\n    void withdraw(std::int64_t amount) {\n        cents -= amount;                // no precondition\n    }\n};\n\nint main() {\n    Account a{1000};\n    a.withdraw(1500);\n    a.cents = -42;                      // invariant gone\n    std::cout << a.cents;\n}",
+      "compiler_error": "No compiler error, and UBSan is silent: a negative balance is an invariant violation, not undefined behavior. A property test reports: expected cents >= 0, got -500.",
+      "why_it_fails": "Because cents is public, the only rule protecting the balance is convention. withdraw accepts any amount and has no failure channel, and a direct write bypasses even that. A type that cannot reject an invalid transition is a record, not an abstraction.",
+      "fixed_code": "#include <cstdint>\n#include <stdexcept>\n\nclass Account {\npublic:\n    explicit Account(std::int64_t cents) : cents_(cents) {\n        if (cents < 0) throw std::invalid_argument(\"negative balance\");\n    }\n    bool withdraw(std::int64_t amount) {\n        if (amount <= 0 || amount > cents_) return false;\n        cents_ -= amount;\n        return true;\n    }\n    std::int64_t cents() const noexcept { return cents_; }\nprivate:\n    std::int64_t cents_;\n};",
+      "drill_prompt": "Model EmailAddress so an invalid address cannot exist. Constraint: no public data, validation happens before the object exists, no setter, and the only way to read it is a const accessor or conversion.",
+      "hint": "Validate in a private constructor behind a static factory returning std::optional<EmailAddress>. Keep the stored string private and expose a const view.",
+      "tags": [
+        "oop",
+        "encapsulation",
+        "invariants",
+        "beginner"
+      ]
+    },
+    {
+      "id": "oop-constructor-initialization",
+      "stage": 7,
+      "stage_title": "Object-Oriented C++: Foundations",
+      "title": "Constructors initialize; assignment is not construction",
+      "duration_minutes": 12,
+      "standard": "C++17",
+      "mental_model": "Members are initialized in declaration order before the constructor body runs, not in the order of the initializer list. A member used to initialize another must already be initialized.",
+      "broken_code": "#include <cstddef>\n\nclass Pool {\npublic:\n    explicit Pool(std::size_t n)\n        : capacity_(n), data_(new int[capacity_]) {}\n    ~Pool() { delete[] data_; }\nprivate:\n    int* data_;                  // declared first\n    std::size_t capacity_;       // declared second\n};",
+      "compiler_error": "GCC: warning: 'Pool::data_' will be initialized after [-Wreorder]; warning: 'Pool::capacity_' [-Wreorder]. The allocation size is read from an uninitialized size_t, so this is undefined behavior before main even runs.",
+      "why_it_fails": "The initializer list is documentation; declaration order is the law. data_ is declared first, so new int[capacity_] executes while capacity_ is still indeterminate. -Wreorder is only a warning, which is why this kind of bug reaches production.",
+      "fixed_code": "#include <cstddef>\n#include <vector>\n\nclass Pool {\npublic:\n    explicit Pool(std::size_t n) : capacity_(n), data_(capacity_) {}\nprivate:\n    std::size_t capacity_;       // dependencies first\n    std::vector<int> data_;      // Rule of Zero\n};",
+      "drill_prompt": "Write a class with one const member and one reference member. Constraint: every constructor initializes both in declaration order, the constructor body is empty, and -Wreorder is clean.",
+      "hint": "Initialize references and const members in the initializer list. Declare members in dependency order, and delete constructors that cannot establish a valid state.",
+      "tags": [
+        "oop",
+        "constructors",
+        "initialization",
+        "beginner"
+      ]
+    },
+    {
+      "id": "oop-virtual-dispatch",
+      "stage": 7,
+      "stage_title": "Object-Oriented C++: Foundations",
+      "title": "virtual is a runtime decision; override is a compile-time check",
+      "duration_minutes": 11,
+      "standard": "C++17",
+      "mental_model": "A virtual call selects the override from the object's dynamic type; a non-virtual call is fixed by the static type. override makes the compiler prove the signature matches instead of silently hiding the base function.",
+      "broken_code": "#include <iostream>\n#include <string>\n\nstruct Widget {\n    virtual std::string name() const { return \"widget\"; }\n    virtual ~Widget() = default;\n};\n\nstruct Button : Widget {\n    std::string name() { return \"button\"; }   // missing const\n};\n\nvoid render(const Widget& w) {\n    std::cout << w.name() << '\\n';            // prints \"widget\"\n}\n\nint main() {\n    Button b;\n    render(b);\n}",
+      "compiler_error": "No error as written. Add override and Clang reports: error: 'name' marked 'override' but does not override any member functions. The call through const Widget& still dispatches to Widget::name(), printing \"widget\".",
+      "why_it_fails": "const is part of the function type. Button::name() has a different signature, so it neither overrides the virtual slot nor participates in dynamic dispatch; it hides the base name for Button objects. Without override, the compiler has no reason to warn.",
+      "fixed_code": "struct Button : Widget {\n    std::string name() const override { return \"button\"; }\n};\n\nvoid render(const Widget& w) {\n    std::cout << w.name() << '\\n';            // prints \"button\"\n}",
+      "drill_prompt": "Define a Shape interface with virtual double area() const = 0 and a virtual destructor, then implement two shapes. Constraint: every override uses override, callers use const Shape&, no dynamic_cast, and a test proves the dynamic type is selected.",
+      "hint": "Match the full signature including const and ref-qualifiers. A pure virtual function makes the base abstract; override turns a silent hiding bug into a compile error.",
+      "tags": [
+        "oop",
+        "polymorphism",
+        "virtual",
+        "override",
+        "beginner"
+      ]
+    },
+    {
+      "id": "oop-virtual-destructor",
+      "stage": 8,
+      "stage_title": "Object-Oriented C++: Design",
+      "title": "Deleting through a base pointer needs a virtual destructor",
+      "duration_minutes": 12,
+      "standard": "C++17",
+      "mental_model": "A delete expression destroys the object named by the static type. A virtual destructor makes that expression find the complete dynamic type, so every subobject's destructor runs.",
+      "broken_code": "#include <memory>\n#include <string>\n\nstruct Base {\n    virtual std::string name() const { return \"base\"; }\n    ~Base() = default;                 // non-virtual\n};\n\nstruct Derived : Base {\n    std::string payload = std::string(1024, 'x');\n    std::string name() const override { return \"derived\"; }\n};\n\nint main() {\n    std::unique_ptr<Base> p = std::make_unique<Derived>();\n}   // delete through Base*: ~Derived never runs",
+      "compiler_error": "GCC: warning: deleting object of polymorphic class type 'Base' which has non-virtual destructor might cause undefined behavior [-Wdelete-non-virtual-dtor]. LeakSanitizer: Direct leak of 1025 byte(s) allocated in Derived's constructor.",
+      "why_it_fails": "The delete expression sees Base*, so it calls Base::~Base and stops. Derived's members are never destroyed. This is undefined behavior even when the base has no data of its own. A virtual destructor lets the runtime find the most-derived destructor.",
+      "fixed_code": "struct Base {\n    virtual std::string name() const { return \"base\"; }\n    virtual ~Base() = default;         // deleting through Base is allowed\n};\n\nstruct Derived : Base {\n    std::string payload = std::string(1024, 'x');\n    std::string name() const override { return \"derived\"; }\n};",
+      "drill_prompt": "Design an interface with a pure virtual method and a virtual destructor, then store implementations in unique_ptr<I>. Constraint: no raw delete, no public non-virtual base destructor, and a destructor counter proves both destructors run.",
+      "hint": "Use a virtual destructor when callers may delete through the base. If deletion through the base is forbidden, make the destructor protected and non-virtual instead; the compiler then rejects the delete.",
+      "tags": [
+        "oop",
+        "destructor",
+        "polymorphism",
+        "intermediate"
+      ]
+    },
+    {
+      "id": "oop-composition-over-inheritance",
+      "stage": 8,
+      "stage_title": "Object-Oriented C++: Design",
+      "title": "Compose behaviour; inherit only for substitutability",
+      "duration_minutes": 11,
+      "standard": "C++17",
+      "mental_model": "Public inheritance is a promise that a derived object can be used wherever the base is. Reusing an implementation is not that promise; composition keeps the invariant and exposes only the operations the domain allows.",
+      "broken_code": "#include <vector>\n\nclass Stack : public std::vector<int> {\npublic:\n    void push(int v) { push_back(v); }\n    int pop() {\n        int v = back();\n        pop_back();\n        return v;\n    }\n};\n\nint main() {\n    Stack s;\n    s.push(1);\n    s.push(2);\n    s.insert(s.begin(), 99);   // inherited: breaks LIFO\n}",
+      "compiler_error": "No compile error. Every vector operation is now part of Stack's public interface. A caller can insert, erase or index anywhere, so the LIFO invariant is advisory rather than enforced.",
+      "why_it_fails": "Public inheritance exposes the entire base interface and claims Stack is substitutable for vector. It is not: a stack has a narrower contract. Implementation reuse is not a reason to inherit; composition lets Stack expose push/pop/top while keeping the vector private.",
+      "fixed_code": "#include <vector>\n\nclass Stack {\npublic:\n    void push(int v) { data_.push_back(v); }\n    int pop() {\n        int v = data_.back();\n        data_.pop_back();\n        return v;\n    }\n    bool empty() const noexcept { return data_.empty(); }\nprivate:\n    std::vector<int> data_;\n};",
+      "drill_prompt": "Take a class that inherits a container or utility for reuse and replace it with composition. Constraint: no public inheritance, no leaked base API, and the public surface contains only domain operations.",
+      "hint": "Ask whether every base operation is valid for the derived type. If not, the relationship is has-a. std::stack is an adaptor over a container, not a container itself.",
+      "tags": [
+        "oop",
+        "inheritance",
+        "composition",
+        "intermediate"
+      ]
+    },
+    {
+      "id": "oop-dependency-inversion",
+      "stage": 8,
+      "stage_title": "Object-Oriented C++: Design",
+      "title": "Depend on an interface you own",
+      "duration_minutes": 13,
+      "standard": "C++17",
+      "mental_model": "High-level policy should not name or construct low-level details. An abstract port owned by the policy lets production and test adapters plug in without the policy knowing which one it got.",
+      "broken_code": "class PostgresRepo {\npublic:\n    void save(const Order&);\n};\n\nclass StripeGateway {\npublic:\n    void charge(long long cents);\n};\n\nclass OrderService {\npublic:\n    void place(const Order& o) {\n        StripeGateway gateway;      // constructs a network client\n        gateway.charge(o.total_cents);\n        repo_.save(o);\n    }\nprivate:\n    PostgresRepo repo_;\n};",
+      "compiler_error": "No compiler error. A unit test that constructs OrderService opens a socket and a database connection; CI hangs or fails. Changing the payment provider means editing the policy class.",
+      "why_it_fails": "The policy constructs and names its low-level dependencies. There is no seam for a fake, no way to exercise failure paths, and every vendor change edits and recompiles the policy. Dependency inversion inserts an abstraction between policy and detail.",
+      "fixed_code": "struct PaymentPort {\n    virtual ~PaymentPort() = default;\n    virtual PaymentResult charge(long long cents) = 0;\n};\nstruct OrderRepo {\n    virtual ~OrderRepo() = default;\n    virtual void save(const Order&) = 0;\n};\n\nclass OrderService {\npublic:\n    OrderService(PaymentPort& payments, OrderRepo& repo)\n        : payments_(payments), repo_(repo) {}\n    void place(const Order& o) {\n        if (auto r = payments_.charge(o.total_cents); !r.ok) return;\n        repo_.save(o);\n    }\nprivate:\n    PaymentPort& payments_;   // borrowed, caller owns\n    OrderRepo& repo_;\n};",
+      "drill_prompt": "Extract a Clock interface and inject it into a class that timestamps events. Constraint: the class constructs no clock, tests use a fake, and only the production adapter calls the system clock.",
+      "hint": "Define the port in the policy's language, not the vendor's. Inject through the constructor and make ownership explicit: references for borrowed services, unique_ptr when the class owns them.",
+      "tags": [
+        "oop",
+        "abstraction",
+        "dependency-inversion",
+        "intermediate"
+      ]
+    },
+    {
+      "id": "oop-operator-overloading",
+      "stage": 8,
+      "stage_title": "Object-Oriented C++: Design",
+      "title": "Operators are functions with an algebraic contract",
+      "duration_minutes": 12,
+      "standard": "C++20",
+      "mental_model": "Overload an operator only when the operation is obvious, total and consistent with the type's invariants. Binary + should return a new value, == should be const and symmetric, and C++20 <=> derives the rest.",
+      "broken_code": "class Money {\npublic:\n    explicit Money(long long cents) : cents_(cents) {}\n    Money& operator+(const Money& other) {\n        cents_ += other.cents_;      // mutates the left operand\n        return *this;\n    }\n    bool operator==(const Money& other) {\n        return cents_ == other.cents_;\n    }\n    long long cents() const { return cents_; }\nprivate:\n    long long cents_;\n};\n\nMoney a{100}, b{200};\nMoney c = a + b;                     // a is now 300\nbool same = a == b;",
+      "compiler_error": "No compile error. assert(a.cents() == 100) fails after a + b. A const Money cannot be compared because operator== is not const. C++20 would also expect != and ordering, which are absent.",
+      "why_it_fails": "operator+ should produce a new value and leave both operands unchanged. Mutating the left operand makes a + b behave like a += b and breaks algebraic expectations. A non-const == blocks comparisons through const references and prevents the compiler from synthesizing != in C++17.",
+      "fixed_code": "#include <compare>\n\nclass Money {\npublic:\n    explicit Money(long long cents = 0) : cents_(cents) {}\n    Money& operator+=(const Money& rhs) {\n        cents_ += rhs.cents_;\n        return *this;\n    }\n    friend Money operator+(Money lhs, const Money& rhs) {\n        lhs += rhs;\n        return lhs;\n    }\n    friend bool operator==(const Money&, const Money&) = default;\n    friend auto operator<=>(const Money&, const Money&) = default;\n    long long cents() const { return cents_; }\nprivate:\n    long long cents_;\n};",
+      "drill_prompt": "Give a Date value type equality and ordering in C++20. Constraint: one <=>, no hand-written < > <= >=, comparisons work on const objects, and arithmetic never mutates its operands.",
+      "hint": "Default both == and <=>. Implement compound assignment as a member returning *this, and binary arithmetic as a non-member taking the left operand by value.",
+      "tags": [
+        "oop",
+        "operators",
+        "value-semantics",
+        "intermediate"
+      ]
+    },
+    {
+      "id": "oop-crtp-static-polymorphism",
+      "stage": 9,
+      "stage_title": "Object-Oriented C++: Advanced",
+      "title": "CRTP: static polymorphism without a vtable",
+      "duration_minutes": 14,
+      "standard": "C++17",
+      "mental_model": "CRTP passes the concrete derived type into a base template, so calls resolve statically and inline. It buys devirtualization at the cost of one base per instantiation and no runtime heterogeneous container.",
+      "broken_code": "#include <memory>\n#include <vector>\n\nstruct Shape {\n    virtual double area() const = 0;\n    virtual ~Shape() = default;\n};\nstruct Circle : Shape {\n    double r = 2;\n    double area() const override { return 3.14159 * r * r; }\n};\nstruct Square : Shape {\n    double s = 3;\n    double area() const override { return s * s; }\n};\n\ndouble total(const std::vector<std::unique_ptr<Shape>>& xs) {\n    double sum = 0;\n    for (const auto& s : xs) sum += s->area();   // indirect call\n    return sum;\n}",
+      "compiler_error": "No error. perf shows an indirect branch in total(); Clang's optimization remark says the indirect call cannot be inlined. For a closed set of homogeneous shapes, that overhead is avoidable.",
+      "why_it_fails": "Virtual dispatch is correct for a heterogeneous runtime collection, but the target is unknown until execution, so area() cannot be inlined or vectorised. CRTP passes the concrete type at compile time and resolves the call statically; it does not replace virtual when the collection really mixes types.",
+      "fixed_code": "#include <vector>\n\ntemplate <class Derived>\nstruct Shape {\n    double area() const {\n        return static_cast<const Derived*>(this)->area_impl();\n    }\n};\nstruct Circle : Shape<Circle> {\n    double r = 2;\n    double area_impl() const { return 3.14159 * r * r; }\n};\n\ntemplate <class S>\ndouble total(const std::vector<S>& xs) {\n    double sum = 0;\n    for (const auto& s : xs) sum += s.area();\n    return sum;\n}\n// Runtime-heterogeneous set: keep virtual or use std::variant + visit.",
+      "drill_prompt": "Implement a CRTP Comparable<Derived> that provides !=, >, <= and >= from == and <. Constraint: no virtual functions, no macros, const references, and a static_assert that Derived really inherits the mixin.",
+      "hint": "Cast with static_cast<const Derived&>(*this) inside the base. Hidden friend operators keep both operands symmetric. This only works when the derived type is known at compile time.",
+      "tags": [
+        "oop",
+        "crtp",
+        "polymorphism",
+        "templates",
+        "advanced"
+      ]
+    },
+    {
+      "id": "oop-type-erasure-ownership",
+      "stage": 9,
+      "stage_title": "Object-Oriented C++: Advanced",
+      "title": "Type erasure owns the erased value",
+      "duration_minutes": 15,
+      "standard": "C++17",
+      "mental_model": "Type erasure stores a concrete object behind a fixed interface through a vtable-like table of operations. The wrapper owns the erased object, so it can be moved, copied or returned without knowing the concrete type.",
+      "broken_code": "#include <memory>\n\nclass Callback {\npublic:\n    template <class F>\n    explicit Callback(F& f) : self_(std::make_unique<Model<F>>(f)) {}\n    void operator()() const { self_->call(); }\nprivate:\n    struct Concept {\n        virtual ~Concept() = default;\n        virtual void call() const = 0;\n    };\n    template <class F>\n    struct Model : Concept {\n        F& f;\n        explicit Model(F& f) : f(f) {}\n        void call() const override { f(); }\n    };\n    std::unique_ptr<Concept> self_;\n};\n\nCallback make_callback() {\n    int local = 42;\n    auto lambda = [local] { use(local); };  // owns the capture\n    return Callback(lambda);                // wrapper stores a reference\n}",
+      "compiler_error": "AddressSanitizer: stack-use-after-return — READ of size 4 in the lambda's operator() … frame of make_callback(). The type-erased wrapper outlives the callable it refers to.",
+      "why_it_fails": "Model<F> stores F&, so the wrapper does not own the callable. Returning it leaves a reference to a local lambda and its captured state. std::function owns its target; a type-erased wrapper with value semantics must store the target by value too.",
+      "fixed_code": "#include <memory>\n#include <type_traits>\n#include <utility>\n\nclass Callback {\npublic:\n    template <class F,\n              class = std::enable_if_t<!std::is_same_v<std::decay_t<F>, Callback>>>\n    explicit Callback(F f)\n        : self_(std::make_unique<Model<std::decay_t<F>>>(std::move(f))) {}\n    void operator()() const { self_->call(); }\nprivate:\n    struct Concept {\n        virtual ~Concept() = default;\n        virtual void call() const = 0;\n    };\n    template <class F>\n    struct Model : Concept {\n        F f;\n        explicit Model(F f) : f(std::move(f)) {}\n        void call() const override { f(); }\n    };\n    std::unique_ptr<Concept> self_;\n};\n\nCallback make_callback() {\n    int local = 42;\n    return Callback([local] { use(local); });\n}",
+      "drill_prompt": "Implement a type-erased Drawable with draw() and clone() that owns any object with a draw method. Constraint: wrapped types need no base class, no dangling references, copying deep-copies, and no raw new.",
+      "hint": "Use a Concept/Model pair with virtual clone returning unique_ptr<Concept>. Store the model by value and move it in. Copying the wrapper clones the model; moving transfers it.",
+      "tags": [
+        "oop",
+        "type-erasure",
+        "ownership",
+        "advanced"
+      ]
+    },
+    {
+      "id": "oop-multiple-inheritance",
+      "stage": 9,
+      "stage_title": "Object-Oriented C++: Advanced",
+      "title": "Multiple inheritance means multiple subobjects",
+      "duration_minutes": 13,
+      "standard": "C++17",
+      "mental_model": "Each non-virtual base is a distinct subobject, possibly at a different address. A Derived* converted to Base2* may need pointer adjustment, and a diamond duplicates the common base unless virtual inheritance merges it.",
+      "broken_code": "struct A {\n    int id = 0;\n};\nstruct B : A {};\nstruct C : A {};\nstruct D : B, C {};\n\nint main() {\n    D d;\n    d.id = 1;          // which A?\n}",
+      "compiler_error": "error: request for member 'id' is ambiguous — candidate: 'int A::id' (via B) and 'int A::id' (via C). The same ambiguity appears when converting D* to A*.",
+      "why_it_fails": "D contains two A subobjects, one through B and one through C. Unqualified lookup finds both, and there is no unique A to point at. Virtual inheritance merges the shared base into one subobject, at the cost of pointer adjustments and a most-derived constructor rule.",
+      "fixed_code": "struct A {\n    int id = 0;\n};\nstruct B : virtual A {};\nstruct C : virtual A {};\nstruct D : B, C {\n    D() : A{} {}       // most-derived initializes the virtual base\n};\n\nint main() {\n    D d;\n    d.id = 1;          // one shared A\n}",
+      "drill_prompt": "Model two interfaces sharing one state base. Constraint: exactly one shared-state subobject, no ambiguous member access, and only the most-derived constructor initializes the virtual base.",
+      "hint": "Use virtual inheritance only for a genuine diamond. The most-derived constructor initializes the virtual base; intermediate constructors cannot. Prefer composition when the relationship is really has-a.",
+      "tags": [
+        "oop",
+        "multiple-inheritance",
+        "object-model",
+        "advanced"
+      ]
+    },
+    {
+      "id": "oop-non-virtual-interface",
+      "stage": 9,
+      "stage_title": "Object-Oriented C++: Advanced",
+      "title": "Non-virtual interface: keep the contract in the base",
+      "duration_minutes": 12,
+      "standard": "C++17",
+      "mental_model": "A public virtual function lets every derived class replace the whole algorithm, including preconditions and cleanup. The non-virtual interface fixes the public contract and exposes only a private hook for the part that varies.",
+      "broken_code": "#include <string>\n#include <string_view>\n\nclass Exporter {\npublic:\n    virtual ~Exporter() = default;\n    virtual void export_all(std::string_view report) = 0;\n};\n\nclass CsvExporter : public Exporter {\npublic:\n    void export_all(std::string_view report) override {\n        write_rows(report);        // forgets authorize() and flush()\n    }\n};",
+      "compiler_error": "No compiler error. One exporter skips authorization, another forgets to flush; the base cannot enforce either step. A contract test fails only for the subclass that forgot.",
+      "why_it_fails": "A public virtual is an extension point at the wrong level: overrides control policy and mechanics together. The base has no unchanged entry point where it can validate, lock, time or clean up. Variation should be a step, not the whole algorithm.",
+      "fixed_code": "#include <string_view>\n\nclass Exporter {\npublic:\n    virtual ~Exporter() = default;\n\n    void export_all(std::string_view report) {   // non-virtual\n        if (report.empty()) return;\n        authorize(report);\n        write_rows(report);                      // the hook\n        flush();\n    }\nprotected:\n    void authorize(std::string_view) {}\n    void flush() {}\nprivate:\n    virtual void write_rows(std::string_view) = 0;\n};\n\nclass CsvExporter : public Exporter {\nprivate:\n    void write_rows(std::string_view report) override;\n};",
+      "drill_prompt": "Refactor a public virtual save() into a non-virtual interface with validation, timing and a private hook. Constraint: derived classes cannot bypass validation, the base destructor is virtual, and no virtual call runs during construction or destruction.",
+      "hint": "Make the public entry point non-virtual and final in spirit, put the invariant checks there, and call a private or protected virtual hook. This is the Template Method pattern.",
+      "tags": [
+        "oop",
+        "nvi",
+        "template-method",
+        "advanced"
+      ]
+    },
+    {
+      "id": "oop-polymorphic-clone",
+      "stage": 9,
+      "stage_title": "Object-Oriented C++: Advanced",
+      "title": "Polymorphic copies need a virtual clone",
+      "duration_minutes": 12,
+      "standard": "C++17",
+      "mental_model": "Copy construction is not virtual. Copying through a base reference constructs the static type, so derived state disappears. Preserving the dynamic type requires the object to construct its own copy through a virtual hook.",
+      "broken_code": "#include <memory>\n\nstruct Shape {\n    virtual double area() const { return 0; }\n    virtual ~Shape() = default;\n};\nstruct Circle : Shape {\n    double radius = 2;\n    double area() const override { return 3.14159 * radius * radius; }\n};\n\nstd::unique_ptr<Shape> duplicate(const Shape& s) {\n    return std::make_unique<Shape>(s);   // slices to Shape\n}",
+      "compiler_error": "No compile error. duplicate(circle)->area() returns 0; Circle::radius is gone. Slicing warnings are off by default and vary by compiler, so do not wait for one.",
+      "why_it_fails": "Constructors and copy constructors are chosen statically; there is no virtual copy constructor. make_unique<Shape>(s) copies only the Shape subobject, discarding everything Circle added. The resulting object is a Shape even though the source was a Circle.",
+      "fixed_code": "#include <memory>\n\nstruct Shape {\n    virtual ~Shape() = default;\n    virtual std::unique_ptr<Shape> clone() const = 0;\n    virtual double area() const = 0;\n};\nstruct Circle : Shape {\n    double radius = 2;\n    std::unique_ptr<Shape> clone() const override {\n        return std::make_unique<Circle>(*this);\n    }\n    double area() const override { return 3.14159 * radius * radius; }\n};\n\nstd::unique_ptr<Shape> duplicate(const Shape& s) {\n    return s.clone();\n}",
+      "drill_prompt": "Add value-semantic copying to a polymorphic hierarchy without slicing. Constraint: clone returns unique_ptr<Base>, the base destructor is virtual, every derived implements clone, and no raw new.",
+      "hint": "Declare a pure virtual clone in the base. Each derived returns make_unique<Derived>(*this). Copy through clone at every polymorphic boundary; never copy-construct a base from a base reference.",
+      "tags": [
+        "oop",
+        "clone",
+        "polymorphism",
+        "copy",
+        "advanced"
+      ]
+    },
+    {
+      "id": "oop-const-correctness",
+      "stage": 7,
+      "stage_title": "Object-Oriented C++: Foundations",
+      "title": "const is part of the object's public interface",
+      "duration_minutes": 11,
+      "standard": "C++17",
+      "mental_model": "A const member function promises not to change observable state and can be called through a const reference. Const-correctness propagates: if an accessor is not const, every const caller either copies or casts away the promise.",
+      "broken_code": "#include <iostream>\n#include <map>\n#include <string>\n\nclass Config {\npublic:\n    std::string& get(const std::string& key) {\n        return values_.at(key);\n    }\nprivate:\n    std::map<std::string, std::string> values_;\n};\n\nvoid print_name(const Config& cfg) {\n    std::cout << cfg.get(\"name\");     // const Config\n}",
+      "compiler_error": "error: passing 'const Config' as 'this' argument discards qualifiers [-fpermissive]. The only get() overload is non-const, so it cannot be called on a const Config.",
+      "why_it_fails": "A non-const member function may mutate the object, so C++ forbids calling it through a const reference. Marking the existing getter const would be worse: it would return a mutable reference into a const object. The interface needs a const overload that returns a const reference.",
+      "fixed_code": "class Config {\npublic:\n    const std::string& get(const std::string& key) const {\n        return values_.at(key);\n    }\n    std::string& get(const std::string& key) {\n        return values_.at(key);\n    }\nprivate:\n    std::map<std::string, std::string> values_;\n};\n\nvoid print_name(const Config& cfg) {\n    std::cout << cfg.get(\"name\");     // const overload\n}",
+      "drill_prompt": "Make a Document type usable through const references without copying. Constraint: read accessors are const, no const_cast, no mutable, and every mutating operation remains non-const.",
+      "hint": "Provide const and non-const overloads when both are needed. Return const references from const accessors, and keep mutation in clearly named non-const methods.",
+      "tags": [
+        "oop",
+        "const",
+        "interfaces",
+        "beginner"
+      ]
+    },
+    {
+      "id": "oop-abstract-interface",
+      "stage": 7,
+      "stage_title": "Object-Oriented C++: Foundations",
+      "title": "Abstract classes make the contract mandatory",
+      "duration_minutes": 12,
+      "standard": "C++17",
+      "mental_model": "A pure virtual function says every concrete implementation must supply this operation. A default no-op says the operation is optional, so a forgotten override is indistinguishable from a deliberate decision.",
+      "broken_code": "#include <string>\n\nstruct Message { std::string text; };\n\nstruct Notifier {\n    virtual void send(const Message&) {}   // optional no-op\n};\n\nstruct EmailNotifier : Notifier {\n    // forgot to override send\n};\n\nvoid alert(Notifier& n, const Message& m) {\n    n.send(m);                             // silently does nothing\n}",
+      "compiler_error": "No error. EmailNotifier compiles and inherits the empty send; alerts disappear. Mark send pure virtual and the omission becomes: error: cannot declare variable 'EmailNotifier' to be of abstract type.",
+      "why_it_fails": "A default implementation makes overriding optional. The base cannot tell a notifier that intentionally ignores messages from one that forgot, so the contract is unenforceable. Pure virtual functions express the requirement in the type system.",
+      "fixed_code": "struct Notifier {\n    virtual ~Notifier() = default;\n    virtual void send(const Message&) = 0;\n};\n\nstruct EmailNotifier : Notifier {\n    void send(const Message& m) override {\n        deliver(m);\n    }\n};",
+      "drill_prompt": "Define a Clock interface with now() as pure virtual, then implement SystemClock and FakeClock. Constraint: no default implementation, a virtual destructor, and callers depend only on Clock&.",
+      "hint": "Keep the interface abstract and stateless. Pure virtual operations plus a virtual destructor are the minimum; derived classes use override so signature drift is a compile error.",
+      "tags": [
+        "oop",
+        "abstraction",
+        "interfaces",
+        "beginner"
+      ]
+    },
+    {
+      "id": "oop-protected-encapsulation",
+      "stage": 7,
+      "stage_title": "Object-Oriented C++: Foundations",
+      "title": "protected data is not encapsulation",
+      "duration_minutes": 11,
+      "standard": "C++17",
+      "mental_model": "private state is behind the class boundary; protected state is part of the derived-class extension surface. Any derived class can mutate protected data, so the base cannot enforce an invariant over it.",
+      "broken_code": "class Account {\nprotected:\n    long long cents_ = 0;        // visible to every subclass\n};\n\nclass Savings : public Account {\npublic:\n    void withdraw(long long amount) {\n        cents_ -= amount;        // no validation, no limit\n    }\n};",
+      "compiler_error": "No error. Any class derived from Account can write cents_ directly. A test subclass can produce a negative balance, even if the base's own methods are careful.",
+      "why_it_fails": "Protected data is exposed to an open-ended set of derived classes. The base cannot enforce its invariant because every subclass has direct write access, and the set of subclasses is not closed. Encapsulation requires private data and operations that preserve the invariant.",
+      "fixed_code": "class Account {\npublic:\n    bool withdraw(long long amount) {\n        if (amount <= 0 || amount > cents_) return false;\n        cents_ -= amount;\n        return true;\n    }\n    long long cents() const noexcept { return cents_; }\nprotected:\n    void deposit(long long amount) {\n        if (amount > 0) cents_ += amount;\n    }\nprivate:\n    long long cents_ = 0;\n};\n\nclass Savings : public Account {\npublic:\n    bool withdraw(long long amount) {\n        return Account::withdraw(amount);\n    }\n};",
+      "drill_prompt": "Take a base with protected data and make its invariant enforceable. Constraint: data is private, derived classes use operations only, no friend declarations, and a test subclass cannot corrupt state.",
+      "hint": "Keep state private and expose protected behaviour instead of protected data. If a derived needs to customize a step, use a protected virtual hook behind a non-virtual public operation.",
+      "tags": [
+        "oop",
+        "encapsulation",
+        "protected",
+        "beginner"
+      ]
+    },
+    {
+      "id": "oop-explicit-factories",
+      "stage": 7,
+      "stage_title": "Object-Oriented C++: Foundations",
+      "title": "explicit and factories make conversions intentional",
+      "duration_minutes": 12,
+      "standard": "C++17",
+      "mental_model": "A converting constructor is an implicit conversion operator. When the argument has a unit, an implicit conversion hides the unit at the call site; explicit and named factories make the meaning part of the API.",
+      "broken_code": "class Duration {\npublic:\n    Duration(int seconds) : seconds_(seconds) {}   // implicit\n    int seconds() const { return seconds_; }\nprivate:\n    int seconds_;\n};\n\nvoid wait(Duration d);\n\nint main() {\n    wait(30);              // 30 what?\n    Duration d = 5;        // implicit conversion\n}",
+      "compiler_error": "No error. wait(30) silently means 30 seconds and Duration d = 5 compiles. If the constructor later switches to milliseconds, every call site changes meaning without a diagnostic.",
+      "why_it_fails": "The constructor accepts a bare number, and implicit conversion erases the unit from the call site. The class also cannot validate the value or distinguish seconds from milliseconds. Named factories encode the unit and centralize validation.",
+      "fixed_code": "class Duration {\npublic:\n    static Duration seconds(long long s) { return Duration(s * 1000); }\n    static Duration millis(long long ms) {\n        return Duration(ms > 0 ? ms : 0);\n    }\n    long long millis() const noexcept { return ms_; }\nprivate:\n    explicit Duration(long long ms) : ms_(ms) {}\n    long long ms_;\n};\n\nvoid wait(Duration d);\n// wait(Duration::seconds(30));\n// wait(Duration::millis(250));\n// wait(30);                        // does not compile",
+      "drill_prompt": "Design a ByteSize type with explicit factories for bytes, KiB and MiB. Constraint: no implicit integer conversion, no bare-number public constructor, and negative values are rejected.",
+      "hint": "Use private constructors plus static factories named after the unit. Mark single-argument constructors explicit when they remain public, and store one canonical unit internally.",
+      "tags": [
+        "oop",
+        "constructors",
+        "explicit",
+        "factories",
+        "beginner"
+      ]
+    },
+    {
+      "id": "oop-base-construction",
+      "stage": 7,
+      "stage_title": "Object-Oriented C++: Foundations",
+      "title": "A derived object constructs its base first",
+      "duration_minutes": 11,
+      "standard": "C++17",
+      "mental_model": "Construction runs from the most-base subobject to the most-derived: virtual bases, direct bases in declaration order, then members, then the constructor body. A derived constructor cannot skip a base that has no default constructor.",
+      "broken_code": "#include <string>\n#include <utility>\n\nstruct Animal {\n    explicit Animal(std::string name) : name_(std::move(name)) {}\n    std::string name_;\n};\n\nstruct Dog : Animal {\n    Dog() {}          // no Animal() to call\n};",
+      "compiler_error": "error: no matching function for call to 'Animal::Animal()' — note: candidate: Animal::Animal(std::string); note: candidate expects 1 argument, 0 provided.",
+      "why_it_fails": "Every derived constructor must initialize its base before its own members. Animal declares only a converting constructor, so its default constructor is suppressed. Dog's constructor never names a base initializer, so the compiler tries Animal() and fails.",
+      "fixed_code": "struct Dog : Animal {\n    explicit Dog(std::string name)\n        : Animal(std::move(name)) {}     // base first\n};\n\n// Or inherit the base constructors:\nstruct Cat : Animal {\n    using Animal::Animal;                // Cat(std::string)\n};",
+      "drill_prompt": "Build a Button : Widget hierarchy where Widget has no default constructor. Constraint: every Button constructor initializes Widget, no assignment in the body, and using Widget::Widget is applied where appropriate.",
+      "hint": "Put the base in the member initializer list before members. Inherited constructors are convenient but do not let the derived add required state without a default member initializer.",
+      "tags": [
+        "oop",
+        "inheritance",
+        "constructors",
+        "beginner"
+      ]
+    },
+    {
+      "id": "oop-liskov-substitution",
+      "stage": 8,
+      "stage_title": "Object-Oriented C++: Design",
+      "title": "Substitution means behaviour, not just types",
+      "duration_minutes": 12,
+      "standard": "C++17",
+      "mental_model": "Liskov substitution is a behavioural promise: code written against the base must keep working for every derived object. A derived class may strengthen preconditions or weaken postconditions only if no base caller can observe the difference.",
+      "broken_code": "#include <cassert>\n\nclass Rectangle {\npublic:\n    virtual ~Rectangle() = default;\n    virtual void setWidth(int w) { w_ = w; }\n    virtual void setHeight(int h) { h_ = h; }\n    int width() const { return w_; }\n    int height() const { return h_; }\n    int area() const { return w_ * h_; }\nprivate:\n    int w_ = 0, h_ = 0;\n};\n\nclass Square : public Rectangle {\npublic:\n    void setWidth(int w) override { w_ = h_ = w; }\n    void setHeight(int h) override { w_ = h_ = h; }\n};\n\nvoid grow(Rectangle& r) {\n    int w = r.width();\n    r.setHeight(r.height() + 1);\n    assert(r.area() == w * r.height());\n}",
+      "compiler_error": "No compile error. With a 5x5 Square, grow() computes width 5, sets height 6 (which also sets width 6), and the assertion fails: expected 30, got 36.",
+      "why_it_fails": "Square strengthens setHeight's postcondition by changing width as well. The Rectangle algorithm assumes the dimensions are independent, which is true for every Rectangle but false for Square. The type relationship is syntactically valid but behaviourally invalid.",
+      "fixed_code": "#include <cassert>\n\nstruct Shape {\n    virtual ~Shape() = default;\n    virtual int area() const = 0;\n};\n\nstruct Rectangle : Shape {\n    Rectangle(int w, int h) : w_(w), h_(h) {}\n    int area() const override { return w_ * h_; }\nprivate:\n    int w_, h_;\n};\n\nstruct Square : Shape {\n    explicit Square(int side) : side_(side) {}\n    int area() const override { return side_ * side_; }\nprivate:\n    int side_;\n};",
+      "drill_prompt": "Find a subclass that changes a base postcondition, then refactor to composition or a narrower interface. Constraint: no derived setter changes unrelated state, and generic code must work for every substitution.",
+      "hint": "Write the base contract as pre/postconditions. Prefer immutable value types when setters are the source of the violation, and remove inheritance when the is-a claim is not behaviourally true.",
+      "tags": [
+        "oop",
+        "liskov",
+        "inheritance",
+        "contracts",
+        "intermediate"
+      ]
+    },
+    {
+      "id": "oop-interface-segregation",
+      "stage": 8,
+      "stage_title": "Object-Oriented C++: Design",
+      "title": "Split fat interfaces into roles",
+      "duration_minutes": 11,
+      "standard": "C++17",
+      "mental_model": "Clients should depend only on the operations they use. A fat interface forces every implementation to provide unrelated methods, which produces dummy behaviour, runtime throws, or accidental coupling.",
+      "broken_code": "#include <stdexcept>\n\nstruct Machine {\n    virtual ~Machine() = default;\n    virtual void print() = 0;\n    virtual void scan() = 0;\n    virtual void fax() = 0;\n};\n\nclass SimplePrinter : public Machine {\npublic:\n    void print() override {}\n    void scan() override { throw std::logic_error(\"no scanner\"); }\n    void fax() override { throw std::logic_error(\"no fax\"); }\n};\n\nvoid print_all(Machine& m) { m.print(); }",
+      "compiler_error": "No error. SimplePrinter is forced to implement scan and fax, and both fail at runtime. A caller holding Machine& can call scan on a device that has no scanner.",
+      "why_it_fails": "The interface groups three unrelated capabilities. Implementations that support only one must supply dummy methods or throw, and every client depends on methods it never calls. A narrow role interface makes unsupported operations unrepresentable.",
+      "fixed_code": "struct Printer {\n    virtual ~Printer() = default;\n    virtual void print() = 0;\n};\nstruct Scanner {\n    virtual ~Scanner() = default;\n    virtual void scan() = 0;\n};\nstruct Fax {\n    virtual ~Fax() = default;\n    virtual void fax() = 0;\n};\n\nclass SimplePrinter : public Printer {\npublic:\n    void print() override {}\n};\n\nclass AllInOne : public Printer, public Scanner, public Fax {\npublic:\n    void print() override {}\n    void scan() override {}\n    void fax() override {}\n};",
+      "drill_prompt": "Split a UserService with read, write and admin operations into role interfaces. Constraint: no method throws not_supported, each implementation depends only on the roles it uses, and callers accept the narrowest role.",
+      "hint": "Group methods by client need, not by implementation convenience. A multi-role object can implement several interfaces; a read-only client should never see the write interface.",
+      "tags": [
+        "oop",
+        "interface-segregation",
+        "solid",
+        "intermediate"
+      ]
+    },
+    {
+      "id": "oop-strategy-open-closed",
+      "stage": 8,
+      "stage_title": "Object-Oriented C++: Design",
+      "title": "Replace type switches with a strategy",
+      "duration_minutes": 12,
+      "standard": "C++17",
+      "mental_model": "A switch over a type code centralizes every variation in one function. A strategy object moves each variation behind a common interface so adding a case means adding a type, not editing every existing branch.",
+      "broken_code": "enum class Carrier { ups, fedex };\n\nint shipping_cents(Carrier carrier, int grams) {\n    switch (carrier) {\n    case Carrier::ups:   return 500 + grams / 10;\n    case Carrier::fedex: return 700 + grams / 8;\n    }\n    return 0;                 // unknown carrier is free\n}",
+      "compiler_error": "No error. Adding Carrier::dhl requires editing this switch and every other switch on Carrier; forgetting one silently returns 0. The function is open for modification instead of extension.",
+      "why_it_fails": "The type code and switch put all carrier behaviour in one place. Every new carrier touches stable code, and the invalid default hides an unhandled case. A strategy interface makes each carrier a self-contained implementation.",
+      "fixed_code": "#include <memory>\n\nstruct Carrier {\n    virtual ~Carrier() = default;\n    virtual int cost_cents(int grams) const = 0;\n};\n\nstruct Ups : Carrier {\n    int cost_cents(int grams) const override { return 500 + grams / 10; }\n};\nstruct Fedex : Carrier {\n    int cost_cents(int grams) const override { return 700 + grams / 8; }\n};\n\nenum class CarrierKind { ups, fedex };\nstd::unique_ptr<Carrier> make_carrier(CarrierKind);",
+      "drill_prompt": "Replace a switch on document type with renderers. Constraint: adding a document type must not edit any existing renderer, no downcasts, and the factory is the only place that knows the concrete kinds.",
+      "hint": "Use strategy for an open set of implementations. If the set is closed, std::variant plus std::visit gives exhaustive checking instead; either way, keep construction in a factory.",
+      "tags": [
+        "oop",
+        "strategy",
+        "open-closed",
+        "solid",
+        "intermediate"
+      ]
+    },
+    {
+      "id": "oop-value-objects-hash",
+      "stage": 8,
+      "stage_title": "Object-Oriented C++: Design",
+      "title": "Value objects need equality and a matching hash",
+      "duration_minutes": 13,
+      "standard": "C++17",
+      "mental_model": "A value object's identity is its state. Equality compares that state, and a hash function must produce the same value for every pair that compares equal. Mutable or address-based hashes break container lookup.",
+      "broken_code": "#include <string>\n#include <unordered_map>\n\nstruct SessionKey {\n    std::string user;\n    std::string tenant;\n    bool operator==(const SessionKey& other) const {\n        return user == other.user && tenant == other.tenant;\n    }\n};\n\nint main() {\n    std::unordered_map<SessionKey, int> active;\n    active[SessionKey{\"ada\", \"acme\"}] = 1;\n}",
+      "compiler_error": "error: no matching function for call to 'std::hash<SessionKey>::hash()' — no match for call to '(const std::hash<SessionKey>) (const SessionKey&)'. The standard library has no hash for user-defined types.",
+      "why_it_fails": "unordered_map needs both equality and a hash. Equality exists, but no hash specialization does, so the container cannot be instantiated. Defining a hash over mutable fields or the object address would compile and then fail lookups when equal keys hash differently.",
+      "fixed_code": "#include <functional>\n#include <string>\n#include <unordered_map>\n\nstruct SessionKey {\n    std::string user;\n    std::string tenant;\n    bool operator==(const SessionKey& other) const {\n        return user == other.user && tenant == other.tenant;\n    }\n};\n\ntemplate <>\nstruct std::hash<SessionKey> {\n    std::size_t operator()(const SessionKey& key) const noexcept {\n        std::size_t h = std::hash<std::string>{}(key.user);\n        h ^= std::hash<std::string>{}(key.tenant) + 0x9e3779b9 + (h << 6) + (h >> 2);\n        return h;\n    }\n};\n\nstd::unordered_map<SessionKey, int> active;",
+      "drill_prompt": "Use a SessionKey value object as an unordered_map key. Constraint: equality compares every identity field, the hasher agrees with equality, and the key is immutable.",
+      "hint": "Hash only the fields that participate in equality, and keep them immutable. Pass a custom hasher to the container or specialize std::hash; never hash an object's address.",
+      "tags": [
+        "oop",
+        "value-objects",
+        "hash",
+        "equality",
+        "intermediate"
+      ]
+    },
+    {
+      "id": "oop-vtable-object-model",
+      "stage": 9,
+      "stage_title": "Object-Oriented C++: Advanced",
+      "title": "A virtual function costs a vptr and a non-trivial object",
+      "duration_minutes": 11,
+      "standard": "C++17",
+      "mental_model": "A polymorphic object typically carries a hidden pointer to its class's vtable. That pointer changes object size, layout and trivial-copyability, so the object model is part of the ABI and cannot be treated as bytes.",
+      "broken_code": "#include <type_traits>\n\nstruct Base {\n    virtual ~Base() = default;\n    virtual void update() {}\n    int value = 0;\n};\n\nstatic_assert(sizeof(Base) == sizeof(int));\nstatic_assert(std::is_trivially_copyable_v<Base>);",
+      "compiler_error": "error: static assertion failed: sizeof(Base) == sizeof(int) — expression evaluates to '16 == 4' on a 64-bit target. error: static assertion failed: is_trivially_copyable_v<Base> is false because of the virtual functions and virtual destructor.",
+      "why_it_fails": "The compiler adds a vptr (typically 8 bytes) plus padding, and the vtable is emitted per class. The class is no longer trivially copyable, so memcpy or byte-wise serialization is undefined behavior. Exact layout is compiler- and ABI-dependent.",
+      "fixed_code": "#include <type_traits>\n\nstruct Base {\n    virtual ~Base() = default;\n    virtual void update() {}\n    int value = 0;\n};\n\nstatic_assert(sizeof(Base) >= sizeof(void*) + sizeof(int));\nstatic_assert(std::is_polymorphic_v<Base>);\nstatic_assert(!std::is_trivially_copyable_v<Base>);\n\n// Serialize fields explicitly:\nvoid encode(const Base& b, Buffer& out) {\n    out.write_i32(b.value);\n}",
+      "drill_prompt": "Measure the size and alignment of a polymorphic hierarchy, then serialize it field by field. Constraint: no memcpy of a polymorphic object, assumptions about vptr size are guarded by static_assert, and the compiler/ABI is recorded.",
+      "hint": "A vptr is per object; a vtable is per class. Avoid polymorphic objects in wire formats. If hot data must be packed, keep it in a separate value type and cross the polymorphic boundary by reference.",
+      "tags": [
+        "oop",
+        "object-model",
+        "vtable",
+        "abi",
+        "advanced"
+      ]
+    },
+    {
+      "id": "oop-visitor-double-dispatch",
+      "stage": 9,
+      "stage_title": "Object-Oriented C++: Advanced",
+      "title": "Double dispatch: visitors restore type-specific operations",
+      "duration_minutes": 13,
+      "standard": "C++17",
+      "mental_model": "Virtual dispatch chooses an implementation from one object's dynamic type. When an operation depends on both a shape and an operation kind, you need two dispatches: accept() selects the shape, visit() selects the operation.",
+      "broken_code": "struct Shape { virtual ~Shape() = default; };\nstruct Circle : Shape { double radius = 2; };\nstruct Square : Shape { double side = 3; };\n\nvoid render(const Shape& s) {\n    if (auto* c = dynamic_cast<const Circle*>(&s)) {\n        draw_circle(*c);\n    } else if (auto* q = dynamic_cast<const Square*>(&s)) {\n        draw_square(*q);\n    }\n    // a new Triangle renders nothing\n}",
+      "compiler_error": "No error. A new Triangle shape falls through every dynamic_cast branch and renders nothing. The compiler cannot see the missing case, and the cast chain grows with every shape and operation.",
+      "why_it_fails": "render() knows every concrete shape and uses RTTI to recover the type. Adding a shape silently skips rendering, and adding an operation duplicates the chain. A visitor makes the shape call back into the operation, so both types participate in dispatch.",
+      "fixed_code": "struct Circle;\nstruct Square;\n\nstruct Visitor {\n    virtual ~Visitor() = default;\n    virtual void visit(const Circle&) = 0;\n    virtual void visit(const Square&) = 0;\n};\n\nstruct Shape {\n    virtual ~Shape() = default;\n    virtual void accept(Visitor&) const = 0;\n};\n\nstruct Circle : Shape {\n    double radius = 2;\n    void accept(Visitor& v) const override { v.visit(*this); }\n};\n\nstruct Square : Shape {\n    double side = 3;\n    void accept(Visitor& v) const override { v.visit(*this); }\n};\n\nclass Renderer : public Visitor {\npublic:\n    void visit(const Circle& c) override { draw_circle(c); }\n    void visit(const Square& s) override { draw_square(s); }\n};",
+      "drill_prompt": "Implement area and render operations over three shapes without dynamic_cast. Constraint: no type tags, adding an operation must not edit shape classes, and adding a shape must trigger a compiler error in every visitor.",
+      "hint": "Use accept + visit for an open set of operations over a stable shape hierarchy. For a closed set, std::variant with std::visit gives exhaustive checking and avoids the visitor boilerplate.",
+      "tags": [
+        "oop",
+        "visitor",
+        "double-dispatch",
+        "polymorphism",
+        "advanced"
+      ]
+    },
+    {
+      "id": "oop-pimpl-abi",
+      "stage": 9,
+      "stage_title": "Object-Oriented C++: Advanced",
+      "title": "PImpl hides implementation and stabilises the ABI",
+      "duration_minutes": 13,
+      "standard": "C++17",
+      "mental_model": "Private data members are still part of the class layout in the header. PImpl stores a pointer to an incomplete implementation, so changing private state changes only the .cpp, not sizeof(Widget) or the public header's dependencies.",
+      "broken_code": "// widget.h\n#include <string>\n#include <vector>\n\nclass Widget {\npublic:\n    void draw() const;\nprivate:\n    std::vector<std::string> items_;\n    int cache_[128];\n};",
+      "compiler_error": "No error. Every client includes <vector> and <string>, and sizeof(Widget) changes whenever a private member changes. Code built against the old layout is binary-incompatible with the new library.",
+      "why_it_fails": "The header exposes implementation details and their layout. Private is an access rule, not an ABI boundary. Adding or reordering a private member changes object size and offsets, forcing every client to recompile and breaking prebuilt binaries.",
+      "fixed_code": "// widget.h\n#include <memory>\n\nclass Widget {\npublic:\n    Widget();\n    ~Widget();\n    Widget(Widget&&) noexcept;\n    Widget& operator=(Widget&&) noexcept;\n    Widget(const Widget&);\n    Widget& operator=(const Widget&);\n    void draw() const;\nprivate:\n    struct Impl;\n    std::unique_ptr<Impl> impl_;\n};\n\n// widget.cpp\nstruct Widget::Impl {\n    std::vector<std::string> items;\n    int cache[128]{};\n};",
+      "drill_prompt": "Move a class's private implementation behind an Impl held by unique_ptr. Constraint: the header no longer includes implementation headers, copy/move members are defined out of line, and sizeof(the public class) is stable.",
+      "hint": "Declare all special members in the header and define them in the .cpp where Impl is complete. Keep const-correctness in mind: a const Widget must not expose mutable Impl state through a const method.",
+      "tags": [
+        "oop",
+        "pimpl",
+        "abi",
+        "encapsulation",
+        "advanced"
       ]
     }
   ]

@@ -3,9 +3,10 @@
 **Live demo:** https://somphol.github.io/modern-cpp-atlas/
 
 A static field guide to the C++ that decides whether a system is fast, correct and debuggable.
-Thirty lessons across six tracks cover value semantics, RAII, move semantics, error handling,
-concepts, memory layout and concurrency. Every lesson follows the same four-part loop: mental
-model, hazard plus real diagnostic, idiomatic fix, and a constraint drill with a folded hint.
+Fifty-four lessons across nine tracks cover value semantics, RAII, move semantics, error handling,
+concepts, memory layout, concurrency, and a 24-lesson object-oriented ladder from beginner to
+advanced. Every lesson follows the same four-part loop: mental model, hazard plus real diagnostic,
+idiomatic fix, and a constraint drill with a folded hint.
 
 No build step, no framework, no backend. Progress and learner notes stay in `localStorage`.
 
@@ -46,11 +47,27 @@ All asset paths are relative, so project pages served from a subpath work unchan
 | `index.html` | Semantic page shell, hero, progress strip, filter toolbar, templates |
 | `style.css` | Theme tokens, editorial layout, code panels, diagnostics, responsive rules |
 | `script.js` | Data loading, fallback dataset, search/filter, rendering, persistence, export |
-| `curriculum.json` | Canonical lesson dataset (30 lessons, 6 stages) |
+| `curriculum.json` | Canonical lesson dataset (54 lessons, 9 stages) |
 
 `script.js` embeds a generated copy of the curriculum so `file://` and failed fetches still render
 the full atlas. If you edit `curriculum.json`, mirror the lesson objects into the
 `FALLBACK_CURRICULUM` constant at the top of `script.js` (or regenerate it from the JSON).
+
+## Curriculum
+
+1–6 are the modern C++ core: RAII and views, move and smart pointers, errors, templates and
+ranges, memory layout, concurrency.
+
+7–9 are the object-oriented ladder, with eight lessons each:
+
+| Stage | Level | Examples |
+| --- | --- | --- |
+| 7 · OOP Foundations | Beginner | invariants, constructor order, virtual dispatch, const interfaces, abstract contracts, protected data, explicit factories, base construction |
+| 8 · OOP Design | Intermediate | virtual destructors, composition, dependency inversion, operators, Liskov substitution, interface segregation, strategy, value-object hashing |
+| 9 · OOP Advanced | Advanced | CRTP, type erasure, multiple inheritance, non-virtual interfaces, polymorphic clone, vtable layout, visitor double dispatch, PImpl/ABI |
+
+Each stage has eight full micro-loops, so the OOP expansion alone contains 48 broken/fixed code
+examples rather than isolated syntax samples.
 
 ## Lesson schema
 
@@ -109,8 +126,8 @@ links the learner chooses to open.
 
 The build was checked in headless Chrome at 1440 px and 390 px, in dark and light themes:
 
-- 30 cards and 6 stage sections render from `curriculum.json`
-- full 30-lesson fallback renders over `file://`
+- 54 cards and 9 stage sections render from `curriculum.json`
+- full 54-lesson fallback renders over `file://`
 - search, combined stage/mastery filters, empty state and clear-filters
 - mastery and note persistence across reloads
 - JSON export contents, reset confirmation, theme persistence
