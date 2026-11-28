@@ -73,7 +73,9 @@ examples rather than isolated syntax samples.
 
 ## Example vault
 
-`#examples` on the main page is an index of **200 code examples**:
+`#examples` is a dedicated top-level view, not a section at the bottom of the lesson page.
+Opening it hides the lesson shell and starts the vault at the top, with an **All lessons** back link,
+its own filters and working browser history. It indexes **200 code examples**:
 
 - **108** generated from the lessons: each lesson contributes its broken hazard and its fixed
   version.
@@ -120,7 +122,8 @@ top-level `stages` array (`n`, `title`, `short`, `blurb`, `color`).
 - Exported JSON contains only marked or noted lessons plus a summary. It is a record, not a
   restorable backup format (there is no import by design).
 - The example vault is an index, not a separate progress tracker. It paginates 24 cards at a time
-  and filters independently of the lesson search.
+  and filters independently of the lesson search. It opens as its own view at `#examples`; the
+  lesson page is hidden rather than scrolling past 54 lessons.
 - `Compiler Explorer` and `Wandbox` buttons copy the fixed snippet before opening the site. Paste
   with <kbd>⌘V</kbd> / <kbd>Ctrl+V</kbd>; both links still open if clipboard access is denied.
 - `std::expected` is C++23. The card notes the C++20 status-enum alternative.

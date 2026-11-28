@@ -23,6 +23,7 @@ const THEME_KEY = "cpp-atlas.theme";
 const NOTE_KEY = "cpp-atlas.data-note-dismissed";
 const STATUS_LABELS = ["Not started", "Compiles", "Can explain"];
 const STATUS_SHORT = ["New", "Compiles", "Explains"];
+const BASE_TITLE = document.title;
 
 const STAGE_FALLBACKS = [
   { n: 1, title: "RAII, Value Semantics & Views", short: "RAII & Views", blurb: "", color: "#2dd4bf" },
@@ -108,8 +109,18 @@ async function init() {
   if (data.source === "fallback") showDataNote();
 
   updateClearVisibility();
-  scrollToHash();
-  window.addEventListener("hashchange", scrollToHash);
+  applyRoute();
+  let routeScheduled = false;
+  const scheduleRoute = () => {
+    if (routeScheduled) return;
+    routeScheduled = true;
+    window.requestAnimationFrame(() => {
+      routeScheduled = false;
+      applyRoute();
+    });
+  };
+  window.addEventListener("popstate", scheduleRoute);
+  window.addEventListener("hashchange", scheduleRoute);
 }
 
 /* --------------------------------------------------------------------------
@@ -716,11 +727,6 @@ function handleExampleClick(event) {
     return;
   }
 
-  const link = event.target.closest('[data-role="lesson-link"]');
-  if (link) {
-    // A different lesson search/filter may be hiding the destination.
-    clearAllFilters();
-  }
 }
 
 /* --------------------------------------------------------------------------
@@ -809,6 +815,8 @@ function bindStaticEvents() {
   el("#clear-filters").addEventListener("click", clearAllFilters);
   el("#empty-clear").addEventListener("click", clearAllFilters);
 
+  document.addEventListener("click", handleInternalLink);
+
   el("#lesson-sections").addEventListener("click", handleLessonClick);
   el("#lesson-sections").addEventListener("input", handleNoteInput);
 
@@ -896,16 +904,26 @@ function initSearchShortcut() {
     const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
     const slash = event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey;
     const commandK = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k";
+    const exampleView = document.body.dataset.view === "examples";
 
     if (slash || commandK) {
       event.preventDefault();
-      el("#search-input").focus();
-      el("#search-input").select();
+      const input = el(exampleView ? "#example-search" : "#search-input");
+      input.focus();
+      input.select();
       return;
     }
 
     if (event.key === "Escape" && document.activeElement === el("#search-input")) {
       clearSearch();
+      document.activeElement.blur();
+    }
+
+    if (event.key === "Escape" && document.activeElement === el("#example-search")) {
+      state.exampleQuery = "";
+      el("#example-search").value = "";
+      state.exampleShown = EXAMPLE_PAGE_SIZE;
+      renderExamples();
       document.activeElement.blur();
     }
   });
@@ -1173,25 +1191,79 @@ function showDataNote() {
 }
 
 /* --------------------------------------------------------------------------
-   Hash links
+   Views and hash routing
+   The lesson page and example vault are two top-level views. The vault is
+   never reached by scrolling past 54 lessons: #examples hides the lesson
+   shell and renders the vault at the top of the document.
    -------------------------------------------------------------------------- */
-function scrollToHash() {
-  const raw = location.hash.slice(1);
-  if (!raw) return;
+function setView(view) {
+  document.body.dataset.view = view;
+
+  for (const link of els('.header-nav a[href="#lessons"], .header-nav a[href="#examples"]')) {
+    link.removeAttribute("aria-current");
+  }
+  const active = el(
+    view === "examples" ? '.header-nav a[href="#examples"]' : '.header-nav a[href="#lessons"]'
+  );
+  if (active) active.setAttribute("aria-current", "page");
+
+  document.title = view === "examples" ? "200 C++ Examples — Modern C++ Atlas" : BASE_TITLE;
+}
+
+function jumpToTop() {
+  const html = document.documentElement;
+  const previous = html.style.scrollBehavior;
+  html.style.scrollBehavior = "auto";
+  window.scrollTo(0, 0);
+  html.scrollTop = 0;
+  document.body.scrollTop = 0;
+  window.requestAnimationFrame(() => {
+    window.scrollTo(0, 0);
+    html.style.scrollBehavior = previous;
+  });
+}
+
+function openExamplesView(push = true) {
+  if (push && location.hash !== "#examples") {
+    history.pushState(null, "", "#examples");
+  }
+  setView("examples");
+  jumpToTop();
+}
+
+function openLessonsView(hash = "#lessons", push = true) {
+  let targetHash = hash || "#lessons";
+  if (targetHash === "#examples") targetHash = "#lessons";
+
+  if (push && location.hash !== targetHash) {
+    history.pushState(null, "", targetHash);
+  }
+  setView("lessons");
+  window.requestAnimationFrame(() => jumpTo(targetHash));
+}
+
+function jumpTo(hash) {
+  if (!hash || hash === "#top") {
+    window.scrollTo({ top: 0, behavior: "auto" });
+    return;
+  }
+
   let id;
   try {
-    id = decodeURIComponent(raw);
+    id = decodeURIComponent(hash.slice(1));
   } catch (_) {
     return;
   }
-  let target = document.getElementById(id);
-  if (!target || !target.classList.contains("lesson-card")) return;
+  if (!id || id === "examples") return;
 
-  // A pasted link may point at a card hidden by the current filters.
-  if (!el("#lesson-sections").contains(target)) {
+  let target = document.getElementById(id);
+  if (!target) return;
+
+  // A link from the vault may point at a lesson hidden by lesson filters.
+  if (target.classList.contains("lesson-card") && !el("#lesson-sections").contains(target)) {
+    state.query = "";
     state.stage = "all";
     state.mastery = "all";
-    state.query = "";
     el("#search-input").value = "";
     el("#search-clear").hidden = true;
     updateFilterPressed();
@@ -1199,16 +1271,44 @@ function scrollToHash() {
     target = document.getElementById(id);
   }
 
-  if (target) {
-    window.requestAnimationFrame(() => {
-      // Deep links should land immediately. The stylesheet asks for smooth
-      // scrolling, so suspend it for this one jump.
-      const html = document.documentElement;
-      const previous = html.style.scrollBehavior;
-      html.style.scrollBehavior = "auto";
-      target.scrollIntoView({ block: "start" });
-      html.style.scrollBehavior = previous;
-    });
+  if (!target) return;
+
+  const html = document.documentElement;
+  const previous = html.style.scrollBehavior;
+  html.style.scrollBehavior = "auto";
+  target.scrollIntoView({ block: "start" });
+  html.style.scrollBehavior = previous;
+}
+
+function applyRoute() {
+  if (location.hash === "#examples") {
+    openExamplesView(false);
+    return;
+  }
+
+  setView("lessons");
+  if (location.hash) {
+    window.requestAnimationFrame(() => jumpTo(location.hash));
+  }
+}
+
+function handleInternalLink(event) {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link) return;
+
+  const href = link.getAttribute("href");
+
+  if (href === "#examples") {
+    event.preventDefault();
+    openExamplesView();
+    return;
+  }
+
+  if (document.body.dataset.view === "examples") {
+    event.preventDefault();
+    const id = href.startsWith("#") ? href.slice(1) : "";
+    if (lessonById.has(id)) clearAllFilters();
+    openLessonsView(href || "#lessons");
   }
 }
 

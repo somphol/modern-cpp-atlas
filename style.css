@@ -377,6 +377,7 @@ code, kbd, pre { font-family: var(--font-mono); }
 }
 .header-nav a { padding: 6px 0; border-bottom: 1px solid transparent; }
 .header-nav a:hover { color: var(--text); border-bottom-color: var(--accent); }
+.header-nav a[aria-current="page"] { color: var(--text); border-bottom-color: var(--accent); }
 
 .header-tools { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 
@@ -1415,6 +1416,36 @@ code, kbd, pre { font-family: var(--font-mono); }
 .empty-state code { color: var(--accent); font-size: 12px; }
 
 /* 6b. Example vault ------------------------------------------------------- */
+body[data-view="lessons"] .examples-section { display: none; }
+
+body[data-view="examples"] .hero,
+body[data-view="examples"] .progress-section,
+body[data-view="examples"] .data-note,
+body[data-view="examples"] .toolbar,
+body[data-view="examples"] .lessons,
+body[data-view="examples"] .method,
+body[data-view="examples"] .reference { display: none; }
+
+body[data-view="examples"] .examples-section {
+  padding-top: 46px;
+  scroll-margin-top: 0;
+  min-height: calc(100vh - 76px);
+}
+
+.example-back {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.example-back:hover { color: var(--accent-2); }
+body[data-view="examples"] .example-back { display: inline-flex; }
+
 .examples-section {
   border-top: 1px solid var(--line);
   background: var(--bg-deep);

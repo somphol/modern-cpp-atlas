@@ -37,7 +37,11 @@
   </script>
   <link rel="stylesheet" href="./style.css" />
 </head>
-<body id="top">
+<body id="top" data-view="lessons">
+  <script>
+    // Give #examples a dedicated top-level view before first paint.
+    document.body.dataset.view = location.hash === "#examples" ? "examples" : "lessons";
+  </script>
   <a class="skip-link" href="#lessons">Skip to lessons</a>
 
   <div class="page-grain" aria-hidden="true"></div>
@@ -230,6 +234,7 @@
       <div class="wrap">
         <header class="examples-heading">
           <div>
+            <a class="example-back" href="#lessons">← All lessons</a>
             <p class="eyebrow">Example vault</p>
             <h2 id="examples-title">200 examples, one index</h2>
             <p class="section-lede">

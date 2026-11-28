@@ -51,8 +51,16 @@ Deployment settings:
 - `curriculum.json` — canonical data: top-level `stages` plus 54 lessons.
 
 Behaviour order: theme is resolved inline in `<head>` → `init()` reads localStorage → fetch
-`./curriculum.json` (or fallback) → render filters/sections → `updateProgressUI()` → handle a deep
-link hash. User state is keyed `cpp-atlas.progress.v1`; theme under `cpp-atlas.theme`.
+`./curriculum.json` (or fallback) → render filters/sections and both views → `updateProgressUI()`
+→ `applyRoute()`. User state is keyed `cpp-atlas.progress.v1`; theme under `cpp-atlas.theme`.
+
+There are two top-level views, selected by body `data-view`:
+
+- `lessons` (default) — hero, progress, toolbar, lesson cards, method and reference.
+- `examples` — the 200-example vault only, at the top of the document. `#examples` is a real
+  route with pushState/history, not a scroll target after the lessons. The CSS hides the lesson
+  shell in this view. Never remove this routing and fall back to a plain anchor; it reintroduces
+  the 54-lesson-deep jump.
 
 ## Decisions and constraints
 
@@ -89,8 +97,11 @@ link hash. User state is keyed `cpp-atlas.progress.v1`; theme under `cpp-atlas.t
 - Search and filters are in-memory and reset on reload; only mastery, notes and theme persist.
   The example vault paginates 24 cards at a time; it has no per-example mastery or note storage.
 - GitHub Pages first build can lag behind the push by a minute.
+- The examples view is client-side routed. Directly loading `#examples` works because an inline
+  body script sets `data-view` before first paint; without JavaScript the vault is not reachable
+  from the lesson page.
 - No automated test suite is committed. Development verification used headless Chrome over CDP
-  (54 lesson cards across 9 stages, 200 vault examples, pagination/level/track/search, fallback over `file://`, filters, notes/status reload, export, reset, deep links, 320–1440
+  (54 lesson cards across 9 stages, 200 vault examples, dedicated view routing/back link, pagination/level/track/search, fallback over `file://`, filters, notes/status reload, export, reset, deep links, 320–1440
   px, both themes). Re-run those checks manually after structural changes.
 
 ## Continuity
